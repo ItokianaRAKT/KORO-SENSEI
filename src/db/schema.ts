@@ -19,3 +19,4 @@ export * from '../modules/challenges/schema.js';
 export * from '../modules/research/schema.js';
 export * from '../modules/watch/schema.js';
 export * from '../modules/decisions/schema.js';
+export * from '../runtime/monitoring/schema.js';

@@ -46,6 +46,7 @@ import { WatchService } from '../modules/watch/service.js';
 import { watchTools } from '../modules/watch/tools.js';
 import { DecisionService } from '../modules/decisions/service.js';
 import { decisionTools } from '../modules/decisions/tools.js';
+import { MonitoringService } from '../runtime/monitoring/service.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -119,6 +120,19 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
   tools.register(...watchTools(watch));
   const decisions = new DecisionService(db, clock, tz, trackedLlm, memory, research, reminders);
   tools.register(...decisionTools(decisions, tz, clock));
+  const monitoring = new MonitoringService({
+    db,
+    clock,
+    tz,
+    logger,
+    llm: trackedLlm,
+    scheduler,
+    notifications,
+    gate,
+    planning,
+    detectorDeps: { clock, tz, tasks, commitments, habits, projects, goals, learning, planning },
+  });
+  await monitoring.install();
 
   return {
     config,
@@ -155,6 +169,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     research,
     watch,
     decisions,
+    monitoring,
   };
 }
 
