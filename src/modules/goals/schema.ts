@@ -1,4 +1,4 @@
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { pgTable, text } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../db/columns.js';
 import { projects } from '../projects/schema.js';
 
@@ -7,7 +7,7 @@ export const goalStatuses = ['active', 'achieved', 'abandoned'] as const;
 export type Horizon = (typeof horizons)[number];
 export type GoalStatus = (typeof goalStatuses)[number];
 
-export const goals = sqliteTable('goals', {
+export const goals = pgTable('goals', {
   ...baseColumns(),
   title: text('title').notNull(),
   description: text('description').notNull().default(''),

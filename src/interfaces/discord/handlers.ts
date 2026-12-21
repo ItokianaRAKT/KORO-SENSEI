@@ -25,10 +25,10 @@ export async function handleCommand(
   const action = `/${[name, options.getSubcommand(false)].filter(Boolean).join(' ')}`;
   try {
     const out = await command.run(options, services);
-    services.audit.record({ actor: 'user', action, result: 'ok' });
+    await services.audit.record({ actor: 'user', action, result: 'ok' });
     return typeof out === 'string' ? { content: out } : out;
   } catch (err) {
-    services.audit.record({ actor: 'user', action, result: 'error' });
+    await services.audit.record({ actor: 'user', action, result: 'error' });
     return failure(err, services, action);
   }
 }

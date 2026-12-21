@@ -75,15 +75,15 @@ export const knowledgeCommand: SlashCommand = {
       return found.length ? found.map(line).join('\n') : 'Rien trouvé.';
     }
     if (sub === 'voir') {
-      const i = s.knowledge.get(o.getString('id') ?? '');
+      const i = await s.knowledge.get(o.getString('id') ?? '');
       return [line(i), i.url ?? '', i.category ? `Catégorie : ${i.category}` : '', '', i.body].filter((x, n) => x || n === 3).join('\n').trim();
     }
-    if (sub === 'supprimer') return `Supprimé : ${s.knowledge.delete(o.getString('id') ?? '').title}`;
+    if (sub === 'supprimer') return `Supprimé : ${(await s.knowledge.delete(o.getString('id') ?? '')).title}`;
     if (sub === 'tags') {
-      const t = s.knowledge.allTags();
+      const t = await s.knowledge.allTags();
       return t.length ? t.map((x) => `#${x.name} (${x.count})`).join(' · ') : 'Aucun tag.';
     }
-    const list = s.knowledge.list({ type: (o.getString('type') ?? undefined) as KnowledgeType | undefined, tag: o.getString('tag') ?? undefined });
+    const list = await s.knowledge.list({ type: (o.getString('type') ?? undefined) as KnowledgeType | undefined, tag: o.getString('tag') ?? undefined });
     return list.length ? list.slice(0, 30).map(line).join('\n') : 'Bibliothèque vide pour ce filtre.';
   },
 };

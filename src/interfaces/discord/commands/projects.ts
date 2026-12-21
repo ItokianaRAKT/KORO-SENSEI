@@ -57,12 +57,12 @@ export const projectsCommand: SlashCommand = {
           o.setName('statut').setDescription('Statut').setRequired(true).addChoices(...projectStatuses.map((p) => ({ name: statusLabels[p], value: p }))),
         ),
     ),
-  run(o, s) {
+  async run(o, s) {
     const sub = o.getSubcommand(false);
     const id = o.getString('id') ?? '';
     const due = o.getString('echeance');
     if (sub === 'creer') {
-      const p = s.projects.create({
+      const p = await s.projects.create({
         title: o.getString('titre') ?? '',
         description: o.getString('description') ?? undefined,
         priority: (o.getString('priorite') ?? undefined) as Priority | undefined,
@@ -70,18 +70,18 @@ export const projectsCommand: SlashCommand = {
       });
       return `📁 Projet \`${shortId(p.id)}\` créé : **${p.title}**`;
     }
-    if (sub === 'etape') return `Étape ${s.projects.addStep(id, o.getString('titre') ?? '').position} ajoutée.`;
-    if (sub === 'valider') return `✅ Étape terminée : ${s.projects.completeStep(id, o.getInteger('numero') ?? 0).title}`;
+    if (sub === 'etape') return `Étape ${(await s.projects.addStep(id, o.getString('titre') ?? '')).position} ajoutée.`;
+    if (sub === 'valider') return `✅ Étape terminée : ${(await s.projects.completeStep(id, o.getInteger('numero') ?? 0)).title}`;
     if (sub === 'note') {
-      s.projects.addNote(id, o.getString('texte') ?? '');
+      await s.projects.addNote(id, o.getString('texte') ?? '');
       return 'Note ajoutée.';
     }
     if (sub === 'statut') {
-      const p = s.projects.update(id, { status: o.getString('statut') as ProjectStatus });
+      const p = await s.projects.update(id, { status: o.getString('statut') as ProjectStatus });
       return `**${p.title}** : ${statusLabels[p.status].toLowerCase()}.`;
     }
     if (sub === 'voir') {
-      const d = s.projects.details(id);
+      const d = await s.projects.details(id);
       return [
         `📁 **${d.title}** \`${shortId(d.id)}\` · ${statusLabels[d.status]} · priorité ${prioLabels[d.priority].toLowerCase()}${d.dueAt ? ` · échéance ${s.tz.formatDate(new Date(d.dueAt))}` : ''}`,
         d.description,
@@ -94,7 +94,7 @@ export const projectsCommand: SlashCommand = {
         .join('\n');
     }
     const status = o.getString('statut') as ProjectStatus | null;
-    const list = s.projects.list(status ? [status] : undefined);
+    const list = await s.projects.list(status ? [status] : undefined);
     if (list.length === 0) return 'Aucun projet.';
     return list
       .map((p) => `\`${shortId(p.id)}\` ${bar(p.progress)} **${p.title}** · ${prioLabels[p.priority]}${p.status === 'paused' ? ' · ⏸️' : ''}${p.dueAt ? ` · ${s.tz.formatDate(new Date(p.dueAt))}` : ''}`)

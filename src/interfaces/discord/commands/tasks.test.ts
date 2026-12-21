@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/taches and /objectifs', () => {
   it('manages goals and tasks end to end', async () => {
-    const k = createTestKit(); // lun. 21 déc. 08:00
+    const k = await createTestKit(); // lun. 21 déc. 08:00
     const run = async (cmd: string, sub: string, v = {}) => (await handleCommand(cmd, OWNER_ID, fakeOptions(sub, v), k)).content;
     const goal = await run('objectifs', 'creer', { titre: 'Lire 12 livres', horizon: 'long', echeance: '2027-12-31' });
     const gid = /`(\w{8})`/.exec(goal)![1]!;

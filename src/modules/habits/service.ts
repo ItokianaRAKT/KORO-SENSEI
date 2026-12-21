@@ -33,71 +33,67 @@ export class HabitService {
     private readonly tz: TimeZone,
   ) {}
 
-  create(input: { title: string; frequency: Frequency }): Habit {
+  async create(input: { title: string; frequency: Frequency }): Promise<Habit> {
     const title = input.title.trim();
     if (!title) throw new UserError('Titre d’habitude requis.');
     const now = this.clock.now().toISOString();
     const row: Habit = { id: newId(), title, frequency: frequencySchema.parse(input.frequency), active: true, createdAt: now, updatedAt: now };
-    this.db.insert(habits).values(row).run();
+    await this.db.insert(habits).values(row);
     return row;
   }
 
-  find(idPrefix: string): Habit {
-    return pickByPrefix(this.db.select().from(habits).all(), idPrefix, 'Habitude');
+  async find(idPrefix: string): Promise<Habit> {
+    return pickByPrefix(await this.db.select().from(habits), idPrefix, 'Habitude');
   }
 
-  setActive(idPrefix: string, active: boolean): Habit {
-    const h = this.find(idPrefix);
-    this.db.update(habits).set({ active, updatedAt: this.clock.now().toISOString() }).where(eq(habits.id, h.id)).run();
+  async setActive(idPrefix: string, active: boolean): Promise<Habit> {
+    const h = await this.find(idPrefix);
+    await this.db.update(habits).set({ active, updatedAt: this.clock.now().toISOString() }).where(eq(habits.id, h.id));
     return { ...h, active };
   }
 
   /** Records the habit for a local date (today by default). */
-  log(idPrefix: string, date?: string, note?: string): Habit {
-    const h = this.find(idPrefix);
+  async log(idPrefix: string, date?: string, note?: string): Promise<Habit> {
+    const h = await this.find(idPrefix);
     const day = date ?? this.today();
     if (!DateTime.fromISO(day).isValid) throw new UserError(`Date invalide : ${day}`);
     if (day > this.today()) throw new UserError('Impossible de noter une habitude dans le futur.');
     const now = this.clock.now().toISOString();
-    const inserted = this.db
+    const inserted = await this.db
       .insert(habitLogs)
       .values({ id: newId(), habitId: h.id, date: day, note: note ?? null, createdAt: now, updatedAt: now })
       .onConflictDoNothing()
-      .run().changes;
-    if (!inserted) throw new UserError(`« ${h.title} » est déjà noté pour le ${day}.`);
+      .returning({ id: habitLogs.id });
+    if (inserted.length === 0) throw new UserError(`« ${h.title} » est déjà noté pour le ${day}.`);
     return h;
   }
 
-  unlog(idPrefix: string, date?: string): Habit {
-    const h = this.find(idPrefix);
-    const removed = this.db
+  async unlog(idPrefix: string, date?: string): Promise<Habit> {
+    const h = await this.find(idPrefix);
+    const removed = await this.db
       .delete(habitLogs)
       .where(and(eq(habitLogs.habitId, h.id), eq(habitLogs.date, date ?? this.today())))
-      .run().changes;
-    if (!removed) throw new UserError('Rien à annuler pour cette date.');
+      .returning({ id: habitLogs.id });
+    if (removed.length === 0) throw new UserError('Rien à annuler pour cette date.');
     return h;
   }
 
-  status(idPrefix: string): HabitStatus {
-    return this.withStatus(this.find(idPrefix));
+  async status(idPrefix: string): Promise<HabitStatus> {
+    return this.withStatus(await this.find(idPrefix));
   }
 
-  list(includeInactive = false): HabitStatus[] {
-    return this.db
-      .select()
-      .from(habits)
-      .all()
-      .filter((h) => includeInactive || h.active)
-      .map((h) => this.withStatus(h));
+  async list(includeInactive = false): Promise<HabitStatus[]> {
+    const rows = (await this.db.select().from(habits)).filter((h) => includeInactive || h.active);
+    return Promise.all(rows.map((h) => this.withStatus(h)));
   }
 
   /** Active habits still expected today. */
-  pendingToday(): HabitStatus[] {
-    return this.list().filter((h) => h.dueToday && !h.doneToday);
+  async pendingToday(): Promise<HabitStatus[]> {
+    return (await this.list()).filter((h) => h.dueToday && !h.doneToday);
   }
 
-  private withStatus(h: Habit): HabitStatus {
-    const dates = new Set(this.db.select({ date: habitLogs.date }).from(habitLogs).where(eq(habitLogs.habitId, h.id)).all().map((r) => r.date));
+  private async withStatus(h: Habit): Promise<HabitStatus> {
+    const dates = new Set((await this.db.select({ date: habitLogs.date }).from(habitLogs).where(eq(habitLogs.habitId, h.id))).map((r) => r.date));
     const today = this.tz.local(this.clock.now()).startOf('day');
     const thisWeek = this.countWeek(dates, today);
     const doneToday = dates.has(today.toISODate() as string);

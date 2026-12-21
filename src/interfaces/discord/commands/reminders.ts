@@ -28,19 +28,19 @@ export const remindersCommand: SlashCommand = {
     .addSubcommand((s) => idOption(s.setName('pause').setDescription('Mettre un rappel en pause')))
     .addSubcommand((s) => idOption(s.setName('reprendre').setDescription('Réactiver un rappel')))
     .addSubcommand((s) => idOption(s.setName('supprimer').setDescription('Supprimer un rappel'))),
-  run(o, s) {
+  async run(o, s) {
     const sub = o.getSubcommand(false);
     const id = o.getString('id') ?? '';
     if (sub === 'ajouter') {
       const at = s.tz.parseWhen(o.getString('quand') ?? '', s.clock.now());
       const repeat = (o.getString('repetition') ?? 'none') as Repeat;
-      const r = s.reminders.create({ message: o.getString('message') ?? '', at, repeat });
+      const r = await s.reminders.create({ message: o.getString('message') ?? '', at, repeat });
       return `⏰ Rappel \`${shortId(r.id)}\` créé pour le ${s.tz.format(at)} (${repeatLabels[repeat].toLowerCase()}).`;
     }
-    if (sub === 'pause') return `⏸️ Rappel en pause : ${s.reminders.pause(id).message}`;
-    if (sub === 'reprendre') return `▶️ Rappel réactivé : ${s.reminders.resume(id).message}`;
-    if (sub === 'supprimer') return `🗑️ Rappel supprimé : ${s.reminders.delete(id).message}`;
-    const list = s.reminders.list();
+    if (sub === 'pause') return `⏸️ Rappel en pause : ${(await s.reminders.pause(id)).message}`;
+    if (sub === 'reprendre') return `▶️ Rappel réactivé : ${(await s.reminders.resume(id)).message}`;
+    if (sub === 'supprimer') return `🗑️ Rappel supprimé : ${(await s.reminders.delete(id)).message}`;
+    const list = await s.reminders.list();
     if (list.length === 0) return 'Aucun rappel actif.';
     return list
       .map((r) => {

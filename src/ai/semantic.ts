@@ -19,14 +19,14 @@ export async function tryEmbed(
 }
 
 /** Ranks rows by cosine similarity; rows embedded with another model are skipped. */
-export function rankBySimilarity<T extends { embedding: Buffer | null; embeddingModel: string | null }>(
+export function rankBySimilarity<T extends { embedding: Uint8Array | null; embeddingModel: string | null }>(
   query: Float32Array,
   model: string,
   rows: T[],
 ): (T & { score: number })[] {
   return rows
     .filter((r) => r.embedding && r.embeddingModel === model)
-    .map((r) => ({ ...r, score: cosine(query, fromBlob(r.embedding as Buffer)) }))
+    .map((r) => ({ ...r, score: cosine(query, fromBlob(r.embedding as Uint8Array)) }))
     .sort((a, b) => b.score - a.score);
 }
 

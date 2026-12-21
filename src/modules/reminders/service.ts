@@ -3,7 +3,7 @@ import type { Clock } from '../../core/clock.js';
 import { UserError } from '../../core/errors.js';
 import { newId, pickByPrefix } from '../../core/ids.js';
 import type { TimeZone } from '../../core/time.js';
-import type { Db } from '../../db/client.js';
+import { type Db, first } from '../../db/client.js';
 import { nextOccurrence, type Recurrence } from '../../runtime/jobs/recurrence.js';
 import type { JobContext, Scheduler } from '../../runtime/jobs/scheduler.js';
 import type { NotificationService } from '../../runtime/notifications/service.js';
@@ -39,7 +39,7 @@ export class ReminderService {
     return undefined;
   }
 
-  create(input: { message: string; at: Date; repeat?: Repeat; targetType?: string; targetId?: string }): Reminder {
+  async create(input: { message: string; at: Date; repeat?: Repeat; targetType?: string; targetId?: string }): Promise<Reminder> {
     const message = input.message.trim();
     if (!message) throw new UserError('Le message du rappel est vide.');
     if (input.at.getTime() <= this.clock.now().getTime())
@@ -56,66 +56,63 @@ export class ReminderService {
       createdAt: now,
       updatedAt: now,
     };
-    this.db.transaction(() => {
-      this.db.insert(reminders).values(row).run();
-      this.arm(row, input.at);
+    await this.db.transaction(async () => {
+      await this.db.insert(reminders).values(row);
+      await this.arm(row, input.at);
     });
     return row;
   }
 
-  list(statuses: Reminder['status'][] = ['active', 'paused']): (Reminder & { nextAt?: Date })[] {
-    return this.db
-      .select()
-      .from(reminders)
-      .where(inArray(reminders.status, statuses))
-      .all()
-      .map((r) => {
-        const job = this.scheduler.get(jobKey(r.id));
+  async list(statuses: Reminder['status'][] = ['active', 'paused']): Promise<(Reminder & { nextAt?: Date })[]> {
+    const rows = await this.db.select().from(reminders).where(inArray(reminders.status, statuses));
+    const withNext = await Promise.all(
+      rows.map(async (r) => {
+        const job = await this.scheduler.get(jobKey(r.id));
         return { ...r, nextAt: r.status === 'active' && job?.status === 'pending' ? new Date(job.runAt) : undefined };
-      })
-      .sort((a, b) => (a.nextAt?.getTime() ?? Infinity) - (b.nextAt?.getTime() ?? Infinity));
+      }),
+    );
+    return withNext.sort((a, b) => (a.nextAt?.getTime() ?? Infinity) - (b.nextAt?.getTime() ?? Infinity));
   }
 
-  find(idPrefix: string): Reminder {
-    return pickByPrefix(this.db.select().from(reminders).where(inArray(reminders.status, ['active', 'paused'])).all(), idPrefix, 'Rappel');
+  async find(idPrefix: string): Promise<Reminder> {
+    return pickByPrefix(await this.db.select().from(reminders).where(inArray(reminders.status, ['active', 'paused'])), idPrefix, 'Rappel');
   }
 
   /** Reminders attached to another entity (e.g. a commitment). */
-  forTarget(targetType: string, targetId: string): Reminder[] {
+  async forTarget(targetType: string, targetId: string): Promise<Reminder[]> {
     return this.db
       .select()
       .from(reminders)
-      .where(and(eq(reminders.targetType, targetType), eq(reminders.targetId, targetId), inArray(reminders.status, ['active', 'paused'])))
-      .all();
+      .where(and(eq(reminders.targetType, targetType), eq(reminders.targetId, targetId), inArray(reminders.status, ['active', 'paused'])));
   }
 
-  pause(idPrefix: string): Reminder {
-    const r = this.find(idPrefix);
+  async pause(idPrefix: string): Promise<Reminder> {
+    const r = await this.find(idPrefix);
     if (r.status !== 'active') throw new UserError('Ce rappel est déjà en pause.');
-    this.scheduler.cancel(jobKey(r.id));
+    await this.scheduler.cancel(jobKey(r.id));
     return this.setStatus(r, 'paused');
   }
 
-  resume(idPrefix: string): Reminder {
-    const r = this.find(idPrefix);
+  async resume(idPrefix: string): Promise<Reminder> {
+    const r = await this.find(idPrefix);
     if (r.status !== 'paused') throw new UserError('Ce rappel n’est pas en pause.');
     const now = this.clock.now();
     const first = new Date(r.firstAt);
     // One-shot whose time passed during the pause: fire now rather than never.
     const at = r.recurrence ? undefined : first > now ? first : now;
-    this.arm(r, at);
+    await this.arm(r, at);
     return this.setStatus(r, 'active');
   }
 
-  delete(idPrefix: string): Reminder {
-    const r = this.find(idPrefix);
-    this.scheduler.cancel(jobKey(r.id));
+  async delete(idPrefix: string): Promise<Reminder> {
+    const r = await this.find(idPrefix);
+    await this.scheduler.cancel(jobKey(r.id));
     return this.setStatus(r, 'deleted');
   }
 
-  private arm(r: Reminder, at?: Date): void {
+  private async arm(r: Reminder, at?: Date): Promise<void> {
     const runAt = at ?? this.nextRecurring(r);
-    this.scheduler.reschedule({
+    await this.scheduler.reschedule({
       type: JOB,
       dedupeKey: jobKey(r.id),
       runAt,
@@ -130,23 +127,23 @@ export class ReminderService {
     return nextOccurrence(r.recurrence, this.clock.now(), this.tz);
   }
 
-  private setStatus(r: Reminder, status: Reminder['status']): Reminder {
+  private async setStatus(r: Reminder, status: Reminder['status']): Promise<Reminder> {
     const updatedAt = this.clock.now().toISOString();
-    this.db.update(reminders).set({ status, updatedAt }).where(eq(reminders.id, r.id)).run();
+    await this.db.update(reminders).set({ status, updatedAt }).where(eq(reminders.id, r.id));
     return { ...r, status, updatedAt };
   }
 
   /** Job handler: idempotent thanks to the per-occurrence dedupe key. */
-  private fire(ctx: JobContext): void {
-    const r = this.db.select().from(reminders).where(eq(reminders.id, String(ctx.payload.reminderId))).get();
+  private async fire(ctx: JobContext): Promise<void> {
+    const r = await this.db.select().from(reminders).where(eq(reminders.id, String(ctx.payload.reminderId))).then(first);
     if (!r || r.status !== 'active') return;
     const late =
       ctx.lateByMs > LATE_NOTICE_MS ? `\n_(prévu ${this.tz.format(ctx.scheduledFor)} — envoyé en retard après une interruption)_` : '';
-    this.notifications.enqueue({
+    await this.notifications.enqueue({
       dedupeKey: `reminder:${r.id}:${ctx.scheduledFor.toISOString()}`,
       kind: 'reminder',
       content: `⏰ **Rappel** : ${r.message}${late}`,
     });
-    if (!r.recurrence) this.setStatus(r, 'done');
+    if (!r.recurrence) await this.setStatus(r, 'done');
   }
 }

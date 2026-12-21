@@ -30,7 +30,7 @@ export function habitTools(habits: HabitService) {
         times: z.number().int().min(1).max(7).optional(),
       }),
       summary: (a) => `Créer l’habitude « ${a.title} »`,
-      run: (a) => ({ id: shortId(habits.create({ title: a.title, frequency: toFrequency(a.frequency, a.days, a.times) }).id) }),
+      run: async (a) => ({ id: shortId((await habits.create({ title: a.title, frequency: toFrequency(a.frequency, a.days, a.times) })).id) }),
     }),
     defineTool({
       name: 'habit_list',
@@ -39,8 +39,8 @@ export function habitTools(habits: HabitService) {
       defaultLevel: 'auto',
       schema: z.object({}),
       summary: () => 'Lister les habitudes',
-      run: () =>
-        habits.list().map((h) => ({
+      run: async () =>
+        (await habits.list()).map((h) => ({
           id: shortId(h.id),
           title: h.title,
           frequency: describeFrequency(h.frequency),
@@ -57,9 +57,9 @@ export function habitTools(habits: HabitService) {
       defaultLevel: 'auto',
       schema: z.object({ id: z.string(), date: z.string().optional(), note: z.string().optional() }),
       summary: (a) => `Noter l’habitude ${a.id}`,
-      run: (a) => {
-        const h = habits.log(a.id, a.date, a.note);
-        return { title: h.title, streak: habits.status(h.id).streak };
+      run: async (a) => {
+        const h = await habits.log(a.id, a.date, a.note);
+        return { title: h.title, streak: (await habits.status(h.id)).streak };
       },
     }),
   ];

@@ -47,8 +47,8 @@ export function knowledgeTools(knowledge: KnowledgeService) {
       defaultLevel: 'auto',
       schema: z.object({ id: z.string() }),
       summary: (a) => `Lire l’élément ${a.id}`,
-      run: (a) => {
-        const i = knowledge.get(a.id);
+      run: async (a) => {
+        const i = await knowledge.get(a.id);
         return { ...brief(i), body: i.body, category: i.category };
       },
     }),
@@ -59,7 +59,7 @@ export function knowledgeTools(knowledge: KnowledgeService) {
       defaultLevel: 'confirm',
       schema: z.object({ id: z.string() }),
       summary: (a) => `Supprimer l’élément ${a.id} de la bibliothèque`,
-      run: (a) => ({ deleted: knowledge.delete(a.id).title }),
+      run: async (a) => ({ deleted: (await knowledge.delete(a.id)).title }),
     }),
   ];
 }

@@ -21,7 +21,7 @@ export class CommitmentService {
     private readonly reminders: ReminderService,
   ) {}
 
-  create(input: { description: string; context?: string; counterpart?: string; dueAt?: Date; remindBefore?: number[] }): Commitment {
+  async create(input: { description: string; context?: string; counterpart?: string; dueAt?: Date; remindBefore?: number[] }): Promise<Commitment> {
     const description = input.description.trim();
     if (!description) throw new UserError('Description requise.');
     const now = this.clock.now().toISOString();
@@ -36,67 +36,62 @@ export class CommitmentService {
       createdAt: now,
       updatedAt: now,
     };
-    this.db.transaction(() => {
-      this.db.insert(commitments).values(row).run();
-      this.armReminders(row, input.remindBefore ?? DEFAULT_REMIND_BEFORE);
+    await this.db.transaction(async () => {
+      await this.db.insert(commitments).values(row);
+      await this.armReminders(row, input.remindBefore ?? DEFAULT_REMIND_BEFORE);
     });
     return this.withLate(row);
   }
 
-  find(idPrefix: string): Commitment {
-    return this.withLate(pickByPrefix(this.db.select().from(commitments).all(), idPrefix, 'Engagement'));
+  async find(idPrefix: string): Promise<Commitment> {
+    return this.withLate(pickByPrefix(await this.db.select().from(commitments), idPrefix, 'Engagement'));
   }
 
   /** Open commitments by default, late first then by due date. */
-  list(statuses: CommitmentStatus[] = ['open']): Commitment[] {
-    return this.db
-      .select()
-      .from(commitments)
-      .where(inArray(commitments.status, statuses))
-      .all()
+  async list(statuses: CommitmentStatus[] = ['open']): Promise<Commitment[]> {
+    return (await this.db.select().from(commitments).where(inArray(commitments.status, statuses)))
       .map((c) => this.withLate(c))
       .sort((a, b) => Number(b.late) - Number(a.late) || (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'));
   }
 
-  late(): Commitment[] {
-    return this.list().filter((c) => c.late);
+  async late(): Promise<Commitment[]> {
+    return (await this.list()).filter((c) => c.late);
   }
 
-  setStatus(idPrefix: string, status: CommitmentStatus): Commitment {
-    const c = this.find(idPrefix);
+  async setStatus(idPrefix: string, status: CommitmentStatus): Promise<Commitment> {
+    const c = await this.find(idPrefix);
     if (c.status === status) return c;
     const now = this.clock.now().toISOString();
-    this.db.transaction(() => {
-      this.db.update(commitments).set({ status, doneAt: status === 'done' ? now : null, updatedAt: now }).where(eq(commitments.id, c.id)).run();
+    await this.db.transaction(async () => {
+      await this.db.update(commitments).set({ status, doneAt: status === 'done' ? now : null, updatedAt: now }).where(eq(commitments.id, c.id));
       // A kept or cancelled commitment needs no more reminders; reopening re-arms them.
-      if (status === 'open') this.armReminders(c, DEFAULT_REMIND_BEFORE);
-      else this.clearReminders(c.id);
+      if (status === 'open') await this.armReminders(c, DEFAULT_REMIND_BEFORE);
+      else await this.clearReminders(c.id);
     });
     return this.find(c.id);
   }
 
-  reschedule(idPrefix: string, dueAt: Date | null, remindBefore = DEFAULT_REMIND_BEFORE): Commitment {
-    const c = this.find(idPrefix);
-    this.db.transaction(() => {
-      this.db
+  async reschedule(idPrefix: string, dueAt: Date | null, remindBefore = DEFAULT_REMIND_BEFORE): Promise<Commitment> {
+    const c = await this.find(idPrefix);
+    await this.db.transaction(async () => {
+      await this.db
         .update(commitments)
         .set({ dueAt: dueAt?.toISOString() ?? null, updatedAt: this.clock.now().toISOString() })
-        .where(eq(commitments.id, c.id))
-        .run();
-      this.clearReminders(c.id);
-      if (c.status === 'open') this.armReminders({ ...c, dueAt: dueAt?.toISOString() ?? null }, remindBefore);
+        .where(eq(commitments.id, c.id));
+      await this.clearReminders(c.id);
+      if (c.status === 'open') await this.armReminders({ ...c, dueAt: dueAt?.toISOString() ?? null }, remindBefore);
     });
     return this.find(c.id);
   }
 
-  private armReminders(c: { id: string; description: string; counterpart: string | null; dueAt: string | null }, before: number[]): void {
+  private async armReminders(c: { id: string; description: string; counterpart: string | null; dueAt: string | null }, before: number[]): Promise<void> {
     if (!c.dueAt) return;
     const due = new Date(c.dueAt);
     const who = c.counterpart ? ` (envers ${c.counterpart})` : '';
     for (const minutes of before) {
       const at = new Date(due.getTime() - minutes * 60_000);
       if (at <= this.clock.now()) continue;
-      this.reminders.create({
+      await this.reminders.create({
         message: `Engagement${who} : ${c.description} — échéance ${this.tz.format(due)}`,
         at,
         targetType: TARGET,
@@ -105,8 +100,8 @@ export class CommitmentService {
     }
   }
 
-  private clearReminders(id: string): void {
-    for (const r of this.reminders.forTarget(TARGET, id)) this.reminders.delete(r.id);
+  private async clearReminders(id: string): Promise<void> {
+    for (const r of await this.reminders.forTarget(TARGET, id)) await this.reminders.delete(r.id);
   }
 
   private withLate(c: typeof commitments.$inferSelect): Commitment {

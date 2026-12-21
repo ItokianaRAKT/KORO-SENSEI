@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/engagements', () => {
   it('adds, lists, reschedules and keeps a commitment', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('engagements', OWNER_ID, fakeOptions(sub, v), k)).content;
     const added = await run('ajouter', { description: 'Envoyer le devis', echeance: '2026-12-23T17:00', envers: 'Client' });
     expect(added).toMatch(/enregistré pour le mer\. 23 déc\. 2026 à 17:00 \(2 rappel\(s\)\)/);

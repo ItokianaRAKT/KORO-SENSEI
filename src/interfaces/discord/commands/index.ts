@@ -19,7 +19,7 @@ import type { SlashCommand } from './types.js';
 
 const helpCommand: SlashCommand = {
   data: new SlashCommandBuilder().setName('help').setDescription('Lister les commandes de Kuro-sensei'),
-  run: () =>
+  run: async () =>
     [
       '**Kuro-sensei** — écris-moi en message privé, ou utilise :',
       ...commands.map((c) => `• \`/${c.data.name}\` — ${c.data.description}`),

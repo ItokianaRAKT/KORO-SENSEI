@@ -21,8 +21,8 @@ export function commitmentTools(commitments: CommitmentService, tz: TimeZone, cl
         context: z.string().optional(),
       }),
       summary: (a) => `Enregistrer l’engagement « ${a.description} »`,
-      run: (a) => {
-        const c = commitments.create({ ...a, dueAt: a.due ? tz.parseDue(a.due, clock.now()) : undefined });
+      run: async (a) => {
+        const c = await commitments.create({ ...a, dueAt: a.due ? tz.parseDue(a.due, clock.now()) : undefined });
         return { id: shortId(c.id), due: c.dueAt ? tz.format(new Date(c.dueAt)) : null };
       },
     }),
@@ -33,8 +33,8 @@ export function commitmentTools(commitments: CommitmentService, tz: TimeZone, cl
       defaultLevel: 'auto',
       schema: z.object({ statuses: z.array(z.enum(commitmentStatuses)).optional() }),
       summary: () => 'Lister les engagements',
-      run: (a) =>
-        commitments.list(a.statuses).map((c) => ({
+      run: async (a) =>
+        (await commitments.list(a.statuses)).map((c) => ({
           id: shortId(c.id),
           description: c.description,
           counterpart: c.counterpart,
@@ -50,9 +50,9 @@ export function commitmentTools(commitments: CommitmentService, tz: TimeZone, cl
       defaultLevel: 'auto',
       schema: z.object({ id: z.string(), status: z.enum(commitmentStatuses).optional(), due: z.string().nullable().optional() }),
       summary: (a) => `Mettre à jour l’engagement ${a.id}`,
-      run: (a) => {
-        if (a.due !== undefined) commitments.reschedule(a.id, a.due ? tz.parseDue(a.due, clock.now()) : null);
-        const c = a.status ? commitments.setStatus(a.id, a.status) : commitments.find(a.id);
+      run: async (a) => {
+        if (a.due !== undefined) await commitments.reschedule(a.id, a.due ? tz.parseDue(a.due, clock.now()) : null);
+        const c = a.status ? await commitments.setStatus(a.id, a.status) : await commitments.find(a.id);
         return { status: c.status, late: c.late };
       },
     }),

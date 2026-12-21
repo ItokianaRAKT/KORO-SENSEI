@@ -86,10 +86,10 @@ export class Orchestrator {
 
   async handle(channel: string, text: string): Promise<TurnResult> {
     const { llm, tools, store, logger } = this.deps;
-    const conversationId = store.active(channel);
-    const history = store.history(conversationId);
+    const conversationId = await store.active(channel);
+    const history = await store.history(conversationId);
     const userMsg: ChatMessage = { role: 'user', content: text };
-    store.append(conversationId, userMsg);
+    await store.append(conversationId, userMsg);
     const turn: ChatMessage[] = [...history, userMsg];
     const confirmations: PendingConfirmation[] = [];
 
@@ -99,7 +99,7 @@ export class Orchestrator {
       for (let step = 0; step < MAX_STEPS; step++) {
         const res = await llm.complete({ purpose: 'chat', system, messages: turn, tools: specs });
         const assistant: ChatMessage = { role: 'assistant', content: res.text, toolCalls: res.toolCalls };
-        store.append(conversationId, assistant);
+        await store.append(conversationId, assistant);
         turn.push(assistant);
         if (res.toolCalls.length === 0) {
           this.afterTurn(text, conversationId);
@@ -109,7 +109,7 @@ export class Orchestrator {
           const outcome = await tools.execute(call);
           if (outcome.confirmation) confirmations.push(outcome.confirmation);
           const toolMsg: ChatMessage = { role: 'tool', toolCallId: call.id, name: call.name, content: outcome.content };
-          store.append(conversationId, toolMsg);
+          await store.append(conversationId, toolMsg);
           turn.push(toolMsg);
         }
       }

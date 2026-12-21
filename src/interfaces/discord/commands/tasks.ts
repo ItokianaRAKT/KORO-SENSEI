@@ -49,12 +49,12 @@ export const tasksCommand: SlashCommand = {
     .addSubcommand((s) => idOption(s.setName('faite').setDescription('Marquer comme faite')))
     .addSubcommand((s) => idOption(s.setName('commencer').setDescription('Marquer comme en cours')))
     .addSubcommand((s) => idOption(s.setName('annuler').setDescription('Annuler une tâche'))),
-  run(o, s) {
+  async run(o, s) {
     const sub = o.getSubcommand(false);
     const id = o.getString('id') ?? '';
     if (sub === 'ajouter') {
       const due = o.getString('echeance');
-      const t = s.tasks.create({
+      const t = await s.tasks.create({
         title: o.getString('titre') ?? '',
         dueAt: due ? s.tz.parseDue(due, s.clock.now()) : undefined,
         priority: (o.getString('priorite') ?? undefined) as Priority | undefined,
@@ -65,14 +65,14 @@ export const tasksCommand: SlashCommand = {
       });
       return `Tâche ajoutée : ${line(t, s)}`;
     }
-    if (sub === 'faite') return `✅ Faite : ${s.tasks.setStatus(id, 'done').title}`;
-    if (sub === 'commencer') return `▶️ En cours : ${s.tasks.setStatus(id, 'doing').title}`;
-    if (sub === 'annuler') return `✖️ Annulée : ${s.tasks.setStatus(id, 'cancelled').title}`;
+    if (sub === 'faite') return `✅ Faite : ${(await s.tasks.setStatus(id, 'done')).title}`;
+    if (sub === 'commencer') return `▶️ En cours : ${(await s.tasks.setStatus(id, 'doing')).title}`;
+    if (sub === 'annuler') return `✖️ Annulée : ${(await s.tasks.setStatus(id, 'cancelled')).title}`;
     const filter = o.getString('filtre') ?? 'all';
     const now = s.clock.now();
     const projectRef = o.getString('projet');
-    const list = s.tasks.list({
-      projectId: projectRef ? s.projects.find(projectRef).id : undefined,
+    const list = await s.tasks.list({
+      projectId: projectRef ? (await s.projects.find(projectRef)).id : undefined,
       dueBefore: filter === 'today' ? s.tz.atLocal(s.tz.localDate(now), 23, 59) : filter === 'late' ? now : undefined,
     });
     return list.length ? list.slice(0, 40).map((t) => line(t, s)).join('\n') : 'Aucune tâche.';

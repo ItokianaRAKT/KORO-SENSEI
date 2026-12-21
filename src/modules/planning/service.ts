@@ -4,7 +4,7 @@ import type { Clock } from '../../core/clock.js';
 import { UserError } from '../../core/errors.js';
 import { newId, pickByPrefix } from '../../core/ids.js';
 import type { TimeZone } from '../../core/time.js';
-import type { Db } from '../../db/client.js';
+import { type Db, first } from '../../db/client.js';
 import type { CommitmentService } from '../commitments/service.js';
 import type { ReminderService } from '../reminders/service.js';
 import type { Task, TaskService } from '../tasks/service.js';
@@ -57,49 +57,39 @@ export class PlanningService {
 
   // ---- availability ----
 
-  addAvailability(weekday: number, start: string, end: string): void {
+  async addAvailability(weekday: number, start: string, end: string): Promise<void> {
     if (weekday < 1 || weekday > 7) throw new UserError('Jour invalide (1 = lundi … 7 = dimanche).');
     if (parseHm(end) <= parseHm(start)) throw new UserError('La fin doit être après le début.');
     const now = this.clock.now().toISOString();
-    this.db.insert(availability).values({ id: newId(), weekday, start, end, createdAt: now, updatedAt: now }).run();
+    await this.db.insert(availability).values({ id: newId(), weekday, start, end, createdAt: now, updatedAt: now });
   }
 
-  clearAvailability(weekday: number): number {
-    return this.db.delete(availability).where(eq(availability.weekday, weekday)).run().changes;
+  async clearAvailability(weekday: number): Promise<number> {
+    return (await this.db.delete(availability).where(eq(availability.weekday, weekday)).returning({ id: availability.id })).length;
   }
 
-  weeklyAvailability(): (typeof availability.$inferSelect)[] {
-    return this.db
-      .select()
-      .from(availability)
-      .all()
-      .sort((a, b) => a.weekday - b.weekday || parseHm(a.start) - parseHm(b.start));
+  async weeklyAvailability(): Promise<(typeof availability.$inferSelect)[]> {
+    return (await this.db.select().from(availability)).sort((a, b) => a.weekday - b.weekday || parseHm(a.start) - parseHm(b.start));
   }
 
-  addException(input: { date: string; kind: 'unavailable' | 'available'; start?: string; end?: string; note?: string }): void {
+  async addException(input: { date: string; kind: 'unavailable' | 'available'; start?: string; end?: string; note?: string }): Promise<void> {
     if (!DateTime.fromISO(input.date).isValid) throw new UserError(`Date invalide : ${input.date}`);
     if ((input.start === undefined) !== (input.end === undefined)) throw new UserError('Donne le début et la fin, ou aucun des deux.');
     if (input.kind === 'available' && !input.start) throw new UserError('Un créneau disponible exige un début et une fin.');
     if (input.start && input.end && parseHm(input.end) <= parseHm(input.start)) throw new UserError('La fin doit être après le début.');
     const now = this.clock.now().toISOString();
-    this.db
+    await this.db
       .insert(availabilityExceptions)
-      .values({ id: newId(), ...input, start: input.start ?? null, end: input.end ?? null, note: input.note ?? null, createdAt: now, updatedAt: now })
-      .run();
+      .values({ id: newId(), ...input, start: input.start ?? null, end: input.end ?? null, note: input.note ?? null, createdAt: now, updatedAt: now });
   }
 
   /** Free windows of a local date (weekly availability, then exceptions). */
-  freeWindows(date: string): Window[] {
+  async freeWindows(date: string): Promise<Window[]> {
     const weekday = DateTime.fromISO(date, { zone: this.tz.zone }).weekday;
     let windows = merge(
-      this.db
-        .select()
-        .from(availability)
-        .where(eq(availability.weekday, weekday))
-        .all()
-        .map((a) => ({ start: parseHm(a.start), end: parseHm(a.end) })),
+      (await this.db.select().from(availability).where(eq(availability.weekday, weekday))).map((a) => ({ start: parseHm(a.start), end: parseHm(a.end) })),
     );
-    const exceptions = this.db.select().from(availabilityExceptions).where(eq(availabilityExceptions.date, date)).all();
+    const exceptions = await this.db.select().from(availabilityExceptions).where(eq(availabilityExceptions.date, date));
     for (const e of exceptions.filter((x) => x.kind === 'unavailable')) {
       windows = e.start && e.end ? subtract(windows, { start: parseHm(e.start), end: parseHm(e.end) }) : [];
     }
@@ -110,9 +100,9 @@ export class PlanningService {
   // ---- planning ----
 
   /** Greedy plan over consecutive local dates; nothing is written. */
-  build(dates: string[]): PlanContent {
+  async build(dates: string[]): Promise<PlanContent> {
     const now = this.clock.now();
-    const open = this.tasks.list();
+    const open = await this.tasks.list();
     const hasOpenChildren = new Set(open.filter((t) => t.parentId).map((t) => t.parentId));
     const pool = open
       .filter((t) => !hasOpenChildren.has(t.id))
@@ -129,7 +119,7 @@ export class PlanningService {
     for (const date of dates) {
       const isToday = date === this.tz.localDate(now);
       const nowMin = isToday ? Math.ceil((this.tz.local(now).hour * 60 + this.tz.local(now).minute) / 5) * 5 : 0;
-      const windows = this.freeWindows(date)
+      const windows = (await this.freeWindows(date))
         .map((w) => ({ start: Math.max(w.start, nowMin), end: w.end }))
         .filter((w) => w.end > w.start);
       const freeMinutes = windows.reduce((n, w) => n + w.end - w.start, 0);
@@ -155,7 +145,8 @@ export class PlanningService {
     }
 
     const last = this.tz.atLocal(dates.at(-1) as string, 23, 59);
-    const longest = Math.max(0, ...dates.flatMap((d) => this.freeWindows(d).map((w) => w.end - w.start)));
+    const allWindows = await Promise.all(dates.map((d) => this.freeWindows(d)));
+    const longest = Math.max(0, ...allWindows.flat().map((w) => w.end - w.start));
     const unscheduled = pool
       .filter((t) => !placed.has(t.id))
       .map((t) => ({
@@ -168,15 +159,14 @@ export class PlanningService {
       if (t.dueAt && new Date(t.dueAt) <= last) conflicts.push(`« ${t.title} » (échéance ${this.tz.format(new Date(t.dueAt))}) n’a pas de créneau.`);
     }
     const first = this.tz.atLocal(dates[0] as string, 0);
-    const fixed = this.commitments
-      .list()
+    const fixed = (await this.commitments.list())
       .filter((c) => c.dueAt && new Date(c.dueAt) >= first && new Date(c.dueAt) <= last)
       .map((c) => `${this.tz.format(new Date(c.dueAt as string))} — engagement : ${c.description}`);
     return { days, unscheduled, conflicts, fixed };
   }
 
   /** Creates (or replaces) the proposal for a day or the week containing `date`. */
-  propose(kind: 'daily' | 'weekly', date: string): Plan {
+  async propose(kind: 'daily' | 'weekly', date: string): Promise<Plan> {
     const day = DateTime.fromISO(date, { zone: this.tz.zone });
     if (!day.isValid) throw new UserError(`Date invalide : ${date}`);
     const key = kind === 'daily' ? date : (day.startOf('week').toISODate() as string);
@@ -186,54 +176,54 @@ export class PlanningService {
         ? [key]
         : Array.from({ length: 7 }, (_, i) => day.startOf('week').plus({ days: i }).toISODate() as string).filter((d) => d >= today);
     if (dates.length === 0) throw new UserError('Cette semaine est déjà passée.');
-    const content = this.build(dates);
+    const content = await this.build(dates);
     const now = this.clock.now().toISOString();
-    const existing = this.db.select().from(plans).where(and(eq(plans.kind, kind), eq(plans.date, key))).get();
+    const existing = await this.db.select().from(plans).where(and(eq(plans.kind, kind), eq(plans.date, key))).then(first);
     if (existing) {
-      this.clearPlanReminders(existing.id);
-      this.db.update(plans).set({ content, status: 'proposed', updatedAt: now }).where(eq(plans.id, existing.id)).run();
+      await this.clearPlanReminders(existing.id);
+      await this.db.update(plans).set({ content, status: 'proposed', updatedAt: now }).where(eq(plans.id, existing.id));
       return { ...existing, content, status: 'proposed', updatedAt: now };
     }
     const row: Plan = { id: newId(), kind, date: key, content, status: 'proposed', createdAt: now, updatedAt: now };
-    this.db.insert(plans).values(row).run();
+    await this.db.insert(plans).values(row);
     return row;
   }
 
-  find(idPrefix: string): Plan {
-    return pickByPrefix(this.db.select().from(plans).all(), idPrefix, 'Plan');
+  async find(idPrefix: string): Promise<Plan> {
+    return pickByPrefix(await this.db.select().from(plans), idPrefix, 'Plan');
   }
 
   /** Accepting schedules a reminder at the start of each future block. */
-  accept(idPrefix: string): { plan: Plan; reminders: number } {
-    const p = this.find(idPrefix);
+  async accept(idPrefix: string): Promise<{ plan: Plan; reminders: number }> {
+    const p = await this.find(idPrefix);
     if (p.status === 'accepted') throw new UserError('Ce plan est déjà accepté.');
     let count = 0;
-    this.db.transaction(() => {
+    await this.db.transaction(async () => {
       for (const b of p.content.days.flatMap((d) => d.blocks)) {
         if (new Date(b.start) <= this.clock.now()) continue;
         const l = (iso: string) => hm(this.tz.local(new Date(iso)).hour * 60 + this.tz.local(new Date(iso)).minute);
-        this.reminders.create({ message: `▶️ Bloc planifié : ${b.title} (${l(b.start)}–${l(b.end)})`, at: new Date(b.start), targetType: 'plan', targetId: p.id });
+        await this.reminders.create({ message: `▶️ Bloc planifié : ${b.title} (${l(b.start)}–${l(b.end)})`, at: new Date(b.start), targetType: 'plan', targetId: p.id });
         count++;
       }
-      this.db.update(plans).set({ status: 'accepted', updatedAt: this.clock.now().toISOString() }).where(eq(plans.id, p.id)).run();
+      await this.db.update(plans).set({ status: 'accepted', updatedAt: this.clock.now().toISOString() }).where(eq(plans.id, p.id));
     });
     return { plan: { ...p, status: 'accepted' }, reminders: count };
   }
 
-  reject(idPrefix: string): Plan {
-    const p = this.find(idPrefix);
-    this.clearPlanReminders(p.id);
-    this.db.update(plans).set({ status: 'rejected', updatedAt: this.clock.now().toISOString() }).where(eq(plans.id, p.id)).run();
+  async reject(idPrefix: string): Promise<Plan> {
+    const p = await this.find(idPrefix);
+    await this.clearPlanReminders(p.id);
+    await this.db.update(plans).set({ status: 'rejected', updatedAt: this.clock.now().toISOString() }).where(eq(plans.id, p.id));
     return { ...p, status: 'rejected' };
   }
 
   /** Plans of a local date range (for reviews). */
-  between(from: string, to: string): Plan[] {
-    return this.db.select().from(plans).where(and(gte(plans.date, from), lte(plans.date, to))).all();
+  async between(from: string, to: string): Promise<Plan[]> {
+    return this.db.select().from(plans).where(and(gte(plans.date, from), lte(plans.date, to)));
   }
 
-  private clearPlanReminders(planId: string): void {
-    for (const r of this.reminders.forTarget('plan', planId)) this.reminders.delete(r.id);
+  private async clearPlanReminders(planId: string): Promise<void> {
+    for (const r of await this.reminders.forTarget('plan', planId)) await this.reminders.delete(r.id);
   }
 }
 

@@ -1,7 +1,7 @@
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { pgTable, jsonb, text } from 'drizzle-orm/pg-core';
 
-export const settings = sqliteTable('settings', {
+export const settings = pgTable('settings', {
   key: text('key').primaryKey(),
-  value: text('value', { mode: 'json' }).notNull(),
+  value: jsonb('value').notNull(),
   updatedAt: text('updated_at').notNull(),
 });

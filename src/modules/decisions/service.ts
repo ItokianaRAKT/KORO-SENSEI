@@ -81,25 +81,25 @@ export class DecisionService {
       createdAt: now,
       updatedAt: now,
     };
-    this.db.insert(decisions).values(row).run();
+    await this.db.insert(decisions).values(row);
     return row;
   }
 
-  find(idPrefix: string): Decision {
-    return pickByPrefix(this.db.select().from(decisions).all(), idPrefix, 'Décision');
+  async find(idPrefix: string): Promise<Decision> {
+    return pickByPrefix(await this.db.select().from(decisions), idPrefix, 'Décision');
   }
 
-  list(statuses: Decision['status'][] = ['open', 'decided']): Decision[] {
-    return this.db.select().from(decisions).where(inArray(decisions.status, statuses)).orderBy(desc(decisions.createdAt)).all();
+  async list(statuses: Decision['status'][] = ['open', 'decided']): Promise<Decision[]> {
+    return this.db.select().from(decisions).where(inArray(decisions.status, statuses)).orderBy(desc(decisions.createdAt));
   }
 
   /** Records the owner's choice; a reminder asks for the outcome at `reviewAt`. */
-  decide(idPrefix: string, input: { choice: string; reasons?: string; reviewAt?: Date }): Decision {
-    const d = this.find(idPrefix);
+  async decide(idPrefix: string, input: { choice: string; reasons?: string; reviewAt?: Date }): Promise<Decision> {
+    const d = await this.find(idPrefix);
     if (d.status !== 'open') throw new UserError('Cette décision est déjà prise.');
     if (!input.choice.trim()) throw new UserError('Choix requis.');
-    this.db.transaction(() => {
-      this.db
+    await this.db.transaction(async () => {
+      await this.db
         .update(decisions)
         .set({
           choice: input.choice.trim(),
@@ -108,10 +108,9 @@ export class DecisionService {
           status: 'decided',
           updatedAt: this.clock.now().toISOString(),
         })
-        .where(eq(decisions.id, d.id))
-        .run();
+        .where(eq(decisions.id, d.id));
       if (input.reviewAt)
-        this.reminders.create({
+        await this.reminders.create({
           message: `Bilan de décision « ${d.question} » (choix : ${input.choice.trim()}). Comment ça s’est passé ? \`/decisions bilan id:${d.id.slice(0, 8)}\``,
           at: input.reviewAt,
           targetType: 'decision',
@@ -121,12 +120,12 @@ export class DecisionService {
     return this.find(d.id);
   }
 
-  review(idPrefix: string, outcome: string): Decision {
-    const d = this.find(idPrefix);
+  async review(idPrefix: string, outcome: string): Promise<Decision> {
+    const d = await this.find(idPrefix);
     if (d.status !== 'decided') throw new UserError('Seule une décision prise peut faire l’objet d’un bilan.');
     if (!outcome.trim()) throw new UserError('Décris le résultat.');
-    this.db.update(decisions).set({ outcome: outcome.trim(), status: 'reviewed', updatedAt: this.clock.now().toISOString() }).where(eq(decisions.id, d.id)).run();
-    for (const r of this.reminders.forTarget('decision', d.id)) this.reminders.delete(r.id);
+    await this.db.update(decisions).set({ outcome: outcome.trim(), status: 'reviewed', updatedAt: this.clock.now().toISOString() }).where(eq(decisions.id, d.id));
+    for (const r of await this.reminders.forTarget('decision', d.id)) await this.reminders.delete(r.id);
     return this.find(d.id);
   }
 

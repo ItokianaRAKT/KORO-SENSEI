@@ -40,14 +40,14 @@ export const learningCommand: SlashCommand = {
     const id = o.getString('id') ?? '';
     if (sub === 'nouveau') {
       const p = await s.learning.createPath({ subject: o.getString('sujet') ?? '', goal: o.getString('objectif') ?? '', level: o.getString('niveau') as Level });
-      return `📚 Parcours \`${shortId(p.id)}\` créé : **${p.subject}** (${s.learning.steps(p.id).length} étapes). \`/apprentissage etape id:${shortId(p.id)}\` pour commencer.`;
+      return `📚 Parcours \`${shortId(p.id)}\` créé : **${p.subject}** (${(await s.learning.steps(p.id)).length} étapes). \`/apprentissage etape id:${shortId(p.id)}\` pour commencer.`;
     }
     if (sub === 'voir') {
-      const p = s.learning.find(id);
+      const p = await s.learning.find(id);
       let module = 0;
       return [`📚 **${p.subject}** — ${p.goal}`]
         .concat(
-          s.learning.steps(p.id).flatMap((st) => {
+          (await s.learning.steps(p.id)).flatMap((st) => {
             const head = st.modulePosition !== module ? [`\n**${st.modulePosition}. ${st.moduleTitle}**`] : [];
             module = st.modulePosition;
             return [...head, `${st.status === 'done' ? '✅' : '⬜'} ${st.modulePosition}.${st.position} ${st.title}`];
@@ -56,12 +56,12 @@ export const learningCommand: SlashCommand = {
         .join('\n');
     }
     if (sub === 'etape') {
-      const { path, step } = s.learning.current(id);
+      const { path, step } = await s.learning.current(id);
       return step ? `**${path.subject} — ${step.moduleTitle}**\n**${step.modulePosition}.${step.position} ${step.title}**\n\n${step.content}` : '🎓 Parcours terminé.';
     }
     if (sub === 'valider') {
-      const r = s.learning.completeCurrent(id);
-      const next = s.learning.current(id).step;
+      const r = await s.learning.completeCurrent(id);
+      const next = (await s.learning.current(id)).step;
       return r.pathDone ? `🎓 Parcours terminé ! Dernière étape : ${r.step.title}` : `✅ ${r.step.title}. Suivante : ${next?.title}`;
     }
     if (sub === 'quiz') {
@@ -74,12 +74,12 @@ export const learningCommand: SlashCommand = {
       return `Note : **${r.score}/100**\n${r.feedback}${gaps}`;
     }
     if (sub === 'revisions') {
-      const due = s.learning.dueReviews();
+      const due = await s.learning.dueReviews();
       return due.length
         ? due.map((g) => `🔁 \`${shortId(g.id)}\` ${g.subject} — ${g.topic} · \`/apprentissage quiz id:${shortId(g.pathId)} lacune:${shortId(g.id)}\``).join('\n')
         : 'Aucune révision due.';
     }
-    const list = s.learning.list();
+    const list = await s.learning.list();
     return list.length
       ? list.map((p) => `📚 \`${shortId(p.id)}\` **${p.subject}** · ${p.done}/${p.total} étapes${p.status === 'done' ? ' · 🎓' : p.status === 'paused' ? ' · ⏸️' : ''}`).join('\n')
       : 'Aucun parcours. `/apprentissage nouveau` pour commencer.';

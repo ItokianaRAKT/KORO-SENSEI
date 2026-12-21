@@ -6,6 +6,7 @@ import { FakeClock } from '../core/clock.js';
 import { loadConfig } from '../core/config.js';
 import { silentLogger } from '../core/logger.js';
 import { FakeEmbedder, FakeLLM } from './ai.js';
+import type { Db } from '../db/client.js';
 import { createTestDb } from './db.js';
 import { FakeNotifier } from './notifier.js';
 import { FakeSearch } from './search.js';
@@ -13,10 +14,12 @@ import { FakeSearch } from './search.js';
 export const OWNER_ID = 'owner-1';
 
 /**
- * Real composition root on an in-memory database, with fake AI and clock.
+ * Real composition root on a fresh in-memory PostgreSQL (PGlite) database, with fake AI and clock.
+ * Pass the `db` of another kit to simulate a restart on the same database.
  * Starts at 2026-12-21 08:00 local (Indian/Antananarivo) by default.
  */
-export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string, string> = {}, db = createTestDb()) {
+export async function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string, string> = {}, existing?: Db) {
+  const db = existing ?? (await createTestDb());
   const config = loadConfig({
     DISCORD_OWNER_ID: OWNER_ID,
     TIMEZONE: 'Indian/Antananarivo',
@@ -28,7 +31,7 @@ export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string
   const fakeLlm = new FakeLLM();
   const fakeEmbedder = new FakeEmbedder();
   const fakeSearch = new FakeSearch();
-  const services = createServices({
+  const services = await createServices({
     config,
     db,
     clock,
@@ -38,7 +41,7 @@ export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string
     search: fakeSearch,
   });
   // Scripted LLM tests must opt in: extraction would consume scripted steps.
-  services.memory.setAutoExtract(false);
+  await services.memory.setAutoExtract(false);
   const notifier = new FakeNotifier();
   services.notifications.attach(notifier);
   /** Advances the fake clock and runs due jobs and notifications. */
@@ -50,4 +53,4 @@ export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string
   return { ...services, clock, ai: fakeLlm, fakeEmbedder, fakeSearch, notifier, advance, store: services.conversations };
 }
 
-export type TestKit = ReturnType<typeof createTestKit>;
+export type TestKit = Awaited<ReturnType<typeof createTestKit>>;

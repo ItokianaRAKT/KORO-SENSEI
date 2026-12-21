@@ -26,8 +26,8 @@ export function decisionTools(decisions: DecisionService, tz: TimeZone, clock: C
       defaultLevel: 'auto',
       schema: z.object({ id: z.string(), choice: z.string(), reasons: z.string().optional(), reviewAt: z.string().optional() }),
       summary: (a) => `Enregistrer le choix « ${a.choice} »`,
-      run: (a) => {
-        const d = decisions.decide(a.id, { ...a, reviewAt: a.reviewAt ? tz.parseDue(a.reviewAt, clock.now()) : undefined });
+      run: async (a) => {
+        const d = await decisions.decide(a.id, { ...a, reviewAt: a.reviewAt ? tz.parseDue(a.reviewAt, clock.now()) : undefined });
         return { status: d.status, reviewAt: d.reviewAt };
       },
     }),
@@ -38,7 +38,7 @@ export function decisionTools(decisions: DecisionService, tz: TimeZone, clock: C
       defaultLevel: 'auto',
       schema: z.object({}),
       summary: () => 'Lister les décisions',
-      run: () => decisions.list().map((d) => ({ id: shortId(d.id), question: d.question, status: d.status, choice: d.choice, reviewAt: d.reviewAt })),
+      run: async () => (await decisions.list()).map((d) => ({ id: shortId(d.id), question: d.question, status: d.status, choice: d.choice, reviewAt: d.reviewAt })),
     }),
   ];
 }

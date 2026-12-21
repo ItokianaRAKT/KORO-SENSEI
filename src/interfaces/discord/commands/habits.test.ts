@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/habitudes', () => {
   it('creates, logs, lists, cancels and pauses', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('habitudes', OWNER_ID, fakeOptions(sub, v), k)).content;
     const created = await run('creer', { titre: 'Sport', frequence: 'weekdays', jours: '1, 3, 5' });
     expect(created).toMatch(/\*\*Sport\*\* \(lun, mer, ven\)/);

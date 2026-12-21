@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/defis', () => {
   it('generates, accepts, submits and shows stats', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('defis', OWNER_ID, fakeOptions(sub, v), k)).content;
     expect(await run('stats')).toBe('Aucun défi terminé pour l’instant.');
     k.ai.push(JSON.stringify({ title: 'Lire 30 pages', description: 'Lire et noter 3 idées clés.', difficulty: 2, estimateMin: 40 }));

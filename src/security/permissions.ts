@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import type { Clock } from '../core/clock.js';
 import { UserError } from '../core/errors.js';
-import type { Db } from '../db/client.js';
+import { type Db, first } from '../db/client.js';
 import { permissionLevels, permissions, type PermissionLevel } from './schema.js';
 
 /**
@@ -23,24 +23,23 @@ export class PermissionService {
     this.defaults.set(capability, { level, description });
   }
 
-  level(capability: string): PermissionLevel {
-    const row = this.db.select().from(permissions).where(eq(permissions.capability, capability)).get();
+  async level(capability: string): Promise<PermissionLevel> {
+    const row = await this.db.select().from(permissions).where(eq(permissions.capability, capability)).then(first);
     return row?.level ?? this.defaults.get(capability)?.level ?? 'confirm';
   }
 
-  set(capability: string, level: string): void {
+  async set(capability: string, level: string): Promise<void> {
     if (!this.defaults.has(capability)) throw new UserError(`Capacité inconnue : ${capability}`);
     if (!permissionLevels.includes(level as PermissionLevel)) throw new UserError(`Niveau invalide : ${level}`);
     const updatedAt = this.clock.now().toISOString();
-    this.db
+    await this.db
       .insert(permissions)
       .values({ capability, level: level as PermissionLevel, updatedAt })
-      .onConflictDoUpdate({ target: permissions.capability, set: { level: level as PermissionLevel, updatedAt } })
-      .run();
+      .onConflictDoUpdate({ target: permissions.capability, set: { level: level as PermissionLevel, updatedAt } });
   }
 
-  list(): { capability: string; level: PermissionLevel; description: string; isDefault: boolean }[] {
-    const overrides = new Map(this.db.select().from(permissions).all().map((r) => [r.capability, r.level]));
+  async list(): Promise<{ capability: string; level: PermissionLevel; description: string; isDefault: boolean }[]> {
+    const overrides = new Map((await this.db.select().from(permissions)).map((r) => [r.capability, r.level]));
     return [...this.defaults.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([capability, d]) => ({

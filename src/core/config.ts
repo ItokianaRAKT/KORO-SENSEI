@@ -22,9 +22,14 @@ const configSchema = z.object({
     .string()
     .default('Indian/Antananarivo')
     .refine((tz) => IANAZone.isValidZone(tz), 'TIMEZONE must be a valid IANA zone (Madagascar: Indian/Antananarivo; "Africa/Antananarivo" does not exist)'),
-  DATABASE_PATH: z.string().default('./data/kuro.db'),
+  /** postgres://… in production; pglite:<dir> or pglite:memory for local development only. */
+  DATABASE_URL: z.string().default('pglite:./data/pglite'),
   BACKUP_DIR: z.string().default('./backups'),
   PERSONALITY_PATH: z.string().default('./personality.txt'),
+  /** Alternative to the file for hosts without persistent files: the owner's personality text itself. */
+  PERSONALITY_TEXT: optional,
+  /** When set, serves GET /healthz on this port (hosts that require an HTTP listener). */
+  PORT: z.coerce.number().int().min(1).max(65535).optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 

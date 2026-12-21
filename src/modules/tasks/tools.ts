@@ -37,7 +37,7 @@ export function taskTools(tasks: TaskService, tz: TimeZone, clock: Clock) {
         estimateMin: z.number().int().positive().optional(),
       }),
       summary: (a) => `Créer la tâche « ${a.title} »`,
-      run: (a) => view(tasks.create({ ...a, dueAt: due(a.due) ?? undefined })),
+      run: async (a) => view(await tasks.create({ ...a, dueAt: due(a.due) ?? undefined })),
     }),
     defineTool({
       name: 'task_list',
@@ -51,7 +51,7 @@ export function taskTools(tasks: TaskService, tz: TimeZone, clock: Clock) {
         dueBefore: z.string().optional(),
       }),
       summary: () => 'Lister les tâches',
-      run: (a) => tasks.list({ ...a, dueBefore: due(a.dueBefore) ?? undefined }).map(view),
+      run: async (a) => (await tasks.list({ ...a, dueBefore: due(a.dueBefore) ?? undefined })).map(view),
     }),
     defineTool({
       name: 'task_update',
@@ -68,10 +68,10 @@ export function taskTools(tasks: TaskService, tz: TimeZone, clock: Clock) {
         estimateMin: z.number().int().positive().nullable().optional(),
       }),
       summary: (a) => `Modifier la tâche ${a.id}${a.status ? ` (${a.status})` : ''}`,
-      run: (a) => {
+      run: async (a) => {
         if (a.title || a.notes !== undefined || a.priority || a.due !== undefined || a.estimateMin !== undefined)
-          tasks.update(a.id, { ...a, dueAt: due(a.due) });
-        return view(a.status ? tasks.setStatus(a.id, a.status) : tasks.find(a.id));
+          await tasks.update(a.id, { ...a, dueAt: due(a.due) });
+        return view(a.status ? await tasks.setStatus(a.id, a.status) : await tasks.find(a.id));
       },
     }),
   ];
