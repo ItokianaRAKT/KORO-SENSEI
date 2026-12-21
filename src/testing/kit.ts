@@ -51,6 +51,8 @@ export async function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<
   });
   // Scripted LLM tests must opt in: extraction would consume scripted steps.
   await services.memory.setAutoExtract(false);
+  // Same for the daily routines (their notifications and AI calls); routine tests turn them back on.
+  for (const kind of ['briefing', 'review'] as const) await services.routines.configure(kind, { enabled: false });
   const notifier = new FakeNotifier();
   services.notifications.attach(notifier);
   /** Advances the fake clock and runs due jobs and notifications. */
