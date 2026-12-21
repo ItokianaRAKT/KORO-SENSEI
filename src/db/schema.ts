@@ -6,3 +6,4 @@ export * from '../runtime/jobs/schema.js';
 export * from '../runtime/notifications/schema.js';
 export * from '../modules/reminders/schema.js';
 export * from '../modules/memory/schema.js';
+export * from '../modules/knowledge/schema.js';
