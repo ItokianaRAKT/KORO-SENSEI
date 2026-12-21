@@ -22,7 +22,7 @@ Statut : accepté (21/12/2026). Implémentation dans les branches 22 à 25. Aucu
   - erreurs normalisées : `IntegrationError` de type `auth`, `forbidden`, `not_found`, `conflict`, `rate_limited`, `unavailable` ou `invalid`.
 - **Sécurité** :
   - tout contenu externe (Notion, descriptions d'événements, notes de tâches) est encadré `<untrusted>` avant d'entrer dans un prompt ;
-  - les écritures externes passent par l'`ActionGate` : niveau `confirm` par défaut pour les suppressions et les écritures Notion ;
+  - les écritures externes passent par l'`ActionGate` : niveau `confirm` par défaut pour toute écriture ou suppression externe (agenda, Notion ; Google Tasks suit les tâches internes), réglable par le propriétaire ;
   - Kuro fonctionne sans aucune intégration connectée.
 
 ## Points à vérifier à l'implémentation

@@ -168,7 +168,7 @@ Branche d'intégration : `develop` (merge `--no-ff` après validation) ; `main` 
 | 21 | `feat/proactive-monitoring` | cycle horaire 07–23 (17 créneaux), détecteurs déterministes, escalade IA ciblée, cooldowns — **adapté à l'asynchrone** | 7, 12–15, 19 |
 | R | `refactor/cloud-architecture` | **correction d'architecture** : PostgreSQL, services asynchrones, baux, inbox, `/healthz`, ADR | 1–20 |
 | 22 | `feat/integrations-foundation` | coffre de secrets chiffré, OAuth 2.0 Google (PKCE, rafraîchissement, révocation), client HTTP (retries, quotas, pagination), erreurs normalisées, `/integrations` | R |
-| 23 | `feat/google-calendar` | port `CalendarPort` : lecture des événements et disponibilités, CRUD ; le planning tient compte des événements (conflits) ; plan accepté → événements (sous l'ActionGate) | 22, 15 |
+| 23 | `feat/google-calendar` | port `CalendarPort` : lecture des événements et disponibilités, CRUD avec détection des conflits ; le planning retire les événements du temps libre. Copier un plan accepté dans l'agenda est reporté (les rappels de bloc existent déjà) | 22, 15 |
 | 24 | `feat/google-tasks` | port `TaskListPort`, `external_links`, synchronisation et réconciliation périodique | 22, 12 |
 | 25 | `feat/notion` | port `NotionPort` : recherche, lecture, création et modification de pages, requêtes de sources de données, entrées ; contenu non fiable | 22, 10 |
 | 26 | `feat/daily-routines` | briefing 07:00, bilan 22:00 configurables (incluent l'agenda s'il est connecté) | 21, 23 |

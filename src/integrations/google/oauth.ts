@@ -6,11 +6,13 @@ import { first, type Db } from '../../db/client.js';
 import type { AuditService } from '../../security/audit.js';
 import type { SecretBox } from '../../security/secrets.js';
 import { IntegrationError } from '../errors.js';
-import type { HttpClient } from '../http.js';
+import type { HttpClient, HttpRequest } from '../http.js';
 import { integrationAccounts, oauthPending } from '../schema.js';
 
+export const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+export const GOOGLE_TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
 /** Minimal scopes: events of the owner's calendars, and Google Tasks. */
-export const GOOGLE_SCOPES = ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/tasks'];
+export const GOOGLE_SCOPES = [GOOGLE_CALENDAR_SCOPE, GOOGLE_TASKS_SCOPE];
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -141,9 +143,26 @@ export class GoogleAuth {
     }
   }
 
-  /** Forget the cached access token (e.g. after a 401). */
-  invalidate(): void {
-    this.cached = undefined;
+  /** Calls a Google API with the owner's access token; a 401 refreshes the token once. */
+  async request<T>(req: HttpRequest): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      const token = await this.accessToken();
+      try {
+        return await this.http.request<T>({ ...req, headers: { ...req.headers, authorization: `Bearer ${token}` } });
+      } catch (err) {
+        if (attempt === 1 && err instanceof IntegrationError && err.status === 401) {
+          this.cached = undefined;
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
+
+  /** True when connected with the given scope granted. */
+  async has(scope: string): Promise<boolean> {
+    const s = await this.status();
+    return s.connected && s.scopes.includes(scope);
   }
 
   /** Revokes the grant at Google (best effort) and deletes the stored credentials. */

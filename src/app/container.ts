@@ -47,7 +47,11 @@ import { watchTools } from '../modules/watch/tools.js';
 import { DecisionService } from '../modules/decisions/service.js';
 import { decisionTools } from '../modules/decisions/tools.js';
 import { MonitoringService } from '../runtime/monitoring/service.js';
-import { GoogleAuth } from '../integrations/google/oauth.js';
+import { GoogleCalendar } from '../integrations/google/calendar.js';
+import { GOOGLE_CALENDAR_SCOPE, GoogleAuth } from '../integrations/google/oauth.js';
+import { CalendarService } from '../modules/calendar/service.js';
+import { calendarTools } from '../modules/calendar/tools.js';
+import type { CalendarPort } from '../modules/calendar/port.js';
 import { HttpClient, type FetchFn } from '../integrations/http.js';
 import { SecretBox } from '../security/secrets.js';
 
@@ -61,10 +65,12 @@ export interface ContainerDeps {
   search?: SearchProvider;
   /** HTTP transport of the integrations (tests inject a fake). */
   fetch?: FetchFn;
+  /** Replaces Google Calendar (tests). */
+  calendarPort?: CalendarPort;
 }
 
 /** Composition root: builds every service once. Interfaces only call these services. */
-export async function createServices({ config, db, clock, logger, llm, embedder, search, fetch: fetchFn }: ContainerDeps) {
+export async function createServices({ config, db, clock, logger, llm, embedder, search, fetch: fetchFn, calendarPort }: ContainerDeps) {
   const tz = new TimeZone(config.TIMEZONE);
   const settings = new SettingsService(db, clock);
   const usage = new AiUsage(db, clock, tz, config.AI_DAILY_TOKEN_BUDGET);
@@ -119,7 +125,9 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
   tools.register(...habitTools(habits));
   const commitments = new CommitmentService(db, clock, tz, reminders);
   tools.register(...commitmentTools(commitments, tz, clock));
-  const planning = new PlanningService(db, clock, tz, tasks, commitments, reminders);
+  const calendar = new CalendarService(calendarPort ?? new GoogleCalendar(google, tz), calendarPort ? async () => true : () => google.has(GOOGLE_CALENDAR_SCOPE), clock, tz);
+  tools.register(...calendarTools(calendar, tz, clock));
+  const planning = new PlanningService(db, clock, tz, tasks, commitments, reminders, calendar);
   tools.register(...planningTools(planning, tz, clock));
   const learning = new LearningService(db, clock, trackedLlm);
   tools.register(...learningTools(learning));
@@ -163,6 +171,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     conversations,
     inbox,
     google,
+    calendar,
     personality,
     orchestrator,
     scheduler,

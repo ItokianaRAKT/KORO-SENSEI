@@ -53,6 +53,8 @@ export class PlanningService {
     private readonly tasks: TaskService,
     private readonly commitments: CommitmentService,
     private readonly reminders: ReminderService,
+    /** Owner's calendar, when connected: its timed events are not free time. */
+    private readonly calendar?: { busyWindows(date: string): Promise<Window[]> },
   ) {}
 
   // ---- availability ----
@@ -83,8 +85,8 @@ export class PlanningService {
       .values({ id: newId(), ...input, start: input.start ?? null, end: input.end ?? null, note: input.note ?? null, createdAt: now, updatedAt: now });
   }
 
-  /** Free windows of a local date (weekly availability, then exceptions). */
-  async freeWindows(date: string): Promise<Window[]> {
+  /** Free windows of a local date (weekly availability, exceptions, then calendar events). Calendar problems go to `issues`. */
+  async freeWindows(date: string, issues?: string[]): Promise<Window[]> {
     const weekday = DateTime.fromISO(date, { zone: this.tz.zone }).weekday;
     let windows = merge(
       (await this.db.select().from(availability).where(eq(availability.weekday, weekday))).map((a) => ({ start: parseHm(a.start), end: parseHm(a.end) })),
@@ -94,7 +96,14 @@ export class PlanningService {
       windows = e.start && e.end ? subtract(windows, { start: parseHm(e.start), end: parseHm(e.end) }) : [];
     }
     const extra = exceptions.filter((x) => x.kind === 'available' && x.start && x.end);
-    return merge([...windows, ...extra.map((e) => ({ start: parseHm(e.start as string), end: parseHm(e.end as string) }))]);
+    let free = merge([...windows, ...extra.map((e) => ({ start: parseHm(e.start as string), end: parseHm(e.end as string) }))]);
+    try {
+      for (const busy of (await this.calendar?.busyWindows(date)) ?? []) free = subtract(free, busy);
+    } catch (err) {
+      // The plan stays usable without the calendar, but says so.
+      issues?.push(`Agenda indisponible pour le ${date} (${err instanceof Error ? err.message : String(err)}) : événements non pris en compte.`);
+    }
+    return free;
   }
 
   // ---- planning ----
@@ -115,11 +124,14 @@ export class PlanningService {
     const conflicts: string[] = [];
     const days: PlanContent['days'] = [];
     const duration = (t: Task) => t.estimateMin ?? DEFAULT_ESTIMATE_MIN;
+    const issues: string[] = [];
+    const free = new Map<string, Window[]>();
+    for (const date of dates) free.set(date, await this.freeWindows(date, issues));
 
     for (const date of dates) {
       const isToday = date === this.tz.localDate(now);
       const nowMin = isToday ? Math.ceil((this.tz.local(now).hour * 60 + this.tz.local(now).minute) / 5) * 5 : 0;
-      const windows = (await this.freeWindows(date))
+      const windows = (free.get(date) ?? [])
         .map((w) => ({ start: Math.max(w.start, nowMin), end: w.end }))
         .filter((w) => w.end > w.start);
       const freeMinutes = windows.reduce((n, w) => n + w.end - w.start, 0);
@@ -145,8 +157,7 @@ export class PlanningService {
     }
 
     const last = this.tz.atLocal(dates.at(-1) as string, 23, 59);
-    const allWindows = await Promise.all(dates.map((d) => this.freeWindows(d)));
-    const longest = Math.max(0, ...allWindows.flat().map((w) => w.end - w.start));
+    const longest = Math.max(0, ...[...free.values()].flat().map((w) => w.end - w.start));
     const unscheduled = pool
       .filter((t) => !placed.has(t.id))
       .map((t) => ({
@@ -162,7 +173,7 @@ export class PlanningService {
     const fixed = (await this.commitments.list())
       .filter((c) => c.dueAt && new Date(c.dueAt) >= first && new Date(c.dueAt) <= last)
       .map((c) => `${this.tz.format(new Date(c.dueAt as string))} — engagement : ${c.description}`);
-    return { days, unscheduled, conflicts, fixed };
+    return { days, unscheduled, conflicts: [...issues, ...conflicts], fixed };
   }
 
   /** Creates (or replaces) the proposal for a day or the week containing `date`. */
