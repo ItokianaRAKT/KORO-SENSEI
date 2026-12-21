@@ -7,23 +7,24 @@ import { handleDm, NOT_OWNER_REPLY } from './dm.js';
 import { confirmId, parseConfirmId, splitMessage, toDiscordPayloads } from './format.js';
 import { handleButton, handleCommand } from './handlers.js';
 
-const dm = (content: string, authorId = OWNER_ID) => ({ authorId, authorIsBot: false, isDm: true, content });
+let messageId = 0;
+const dm = (content: string, authorId = OWNER_ID) => ({ id: `m${++messageId}`, authorId, authorIsBot: false, isDm: true, content });
 
 describe('DM handling', () => {
   it('answers the owner through the orchestrator', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     k.ai.push('Bonjour !');
     expect(await handleDm(dm('salut'), k)).toEqual({ content: 'Bonjour !', confirmations: [] });
   });
 
   it('refuses other users without calling the AI', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     expect(await handleDm(dm('salut', 'stranger'), k)).toEqual({ content: NOT_OWNER_REPLY });
     expect(k.ai.requests).toHaveLength(0);
   });
 
   it('ignores bots, guild messages and empty messages', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     expect(await handleDm({ ...dm('x'), authorIsBot: true }, k)).toBeNull();
     expect(await handleDm({ ...dm('x'), isDm: false }, k)).toBeNull();
     expect(await handleDm(dm('   '), k)).toBeNull();
@@ -32,7 +33,7 @@ describe('DM handling', () => {
 
 describe('slash commands', () => {
   it('/help lists commands, /reset clears context', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     expect((await handleCommand('help', OWNER_ID, fakeOptions(), k)).content).toContain('/reset');
     k.ai.push('a', 'b');
     await handleDm(dm('un'), k);
@@ -42,7 +43,7 @@ describe('slash commands', () => {
   });
 
   it('refuses non-owners and unknown commands', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     expect((await handleCommand('help', 'x', fakeOptions(), k)).content).toBe(NOT_OWNER_REPLY);
     expect((await handleCommand('nope', OWNER_ID, fakeOptions(), k)).content).toMatch(/inconnue/);
   });
@@ -50,7 +51,7 @@ describe('slash commands', () => {
 
 describe('confirmation buttons', () => {
   it('executes on approval, only for the owner, only once', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     let wiped = 0;
     k.tools.register(
       defineTool({
