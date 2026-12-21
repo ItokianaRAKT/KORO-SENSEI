@@ -15,3 +15,4 @@ export * from '../modules/commitments/schema.js';
 export * from '../modules/planning/schema.js';
 export * from '../modules/learning/schema.js';
 export * from '../modules/challenges/schema.js';
+export * from '../modules/research/schema.js';
