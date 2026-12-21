@@ -43,28 +43,28 @@ function kitWithNotes() {
 describe('Orchestrator', () => {
   it('runs a tool-calling loop and persists the conversation', async () => {
     const k = kitWithNotes();
-    k.llm.push({ toolCalls: [{ name: 'note_add', args: { text: 'acheter du riz' } }] }, 'Note ajoutée.');
+    k.ai.push({ toolCalls: [{ name: 'note_add', args: { text: 'acheter du riz' } }] }, 'Note ajoutée.');
     const r = await k.orchestrator.handle('dm', 'note: acheter du riz');
     expect(r.reply).toBe('Note ajoutée.');
     expect(k.notes).toEqual(['acheter du riz']);
-    const second = k.llm.requests[1]!;
+    const second = k.ai.requests[1]!;
     expect(second.messages.at(-1)).toMatchObject({ role: 'tool', name: 'note_add', content: '{"count":1}' });
     expect(second.tools?.map((t) => t.name)).toEqual(['note_add', 'note_wipe']);
     expect(second.tools?.[0]?.parameters).not.toHaveProperty('$schema');
 
-    k.llm.push('Rebonjour');
+    k.ai.push('Rebonjour');
     await k.orchestrator.handle('dm', 'salut');
-    expect(k.llm.requests[2]!.messages).toHaveLength(5); // user, assistant+call, tool, assistant, user
+    expect(k.ai.requests[2]!.messages).toHaveLength(5); // user, assistant+call, tool, assistant, user
   });
 
   it('returns tool errors and invalid arguments to the model instead of crashing', async () => {
     const k = kitWithNotes();
-    k.llm.push(
+    k.ai.push(
       { toolCalls: [{ name: 'note_add', args: { text: 'boom' } }, { name: 'note_add', args: {} }, { name: 'nope', args: {} }] },
       'ok',
     );
     await k.orchestrator.handle('dm', 'x');
-    const results = k.llm.requests[1]!.messages.filter((m) => m.role === 'tool').map((m) => m.content);
+    const results = k.ai.requests[1]!.messages.filter((m) => m.role === 'tool').map((m) => m.content);
     expect(results[0]).toContain('refusé');
     expect(results[1]).toContain('Arguments invalides');
     expect(results[2]).toContain('Outil inconnu');
@@ -73,7 +73,7 @@ describe('Orchestrator', () => {
   it('defers confirm-level tools and executes them once approved', async () => {
     const k = kitWithNotes();
     k.notes.push('a');
-    k.llm.push({ toolCalls: [{ name: 'note_wipe', args: {} }] }, 'Je dois avoir ta confirmation.');
+    k.ai.push({ toolCalls: [{ name: 'note_wipe', args: {} }] }, 'Je dois avoir ta confirmation.');
     const r = await k.orchestrator.handle('dm', 'efface tout');
     expect(k.notes).toEqual(['a']);
     expect(r.confirmations).toHaveLength(1);
@@ -86,22 +86,22 @@ describe('Orchestrator', () => {
   it('never executes propose-level tools', async () => {
     const k = kitWithNotes();
     k.permissions.set('note.add', 'propose');
-    k.llm.push({ toolCalls: [{ name: 'note_add', args: { text: 'x' } }] }, 'Je te propose…');
+    k.ai.push({ toolCalls: [{ name: 'note_add', args: { text: 'x' } }] }, 'Je te propose…');
     await k.orchestrator.handle('dm', 'x');
     expect(k.notes).toEqual([]);
-    expect(k.llm.requests[1]!.messages.at(-1)?.content).toContain('not_permitted');
+    expect(k.ai.requests[1]!.messages.at(-1)?.content).toContain('not_permitted');
   });
 
   it('stops runaway tool loops', async () => {
     const k = kitWithNotes();
-    for (let i = 0; i < 8; i++) k.llm.push({ toolCalls: [{ name: 'note_add', args: { text: `${i}` } }] });
+    for (let i = 0; i < 8; i++) k.ai.push({ toolCalls: [{ name: 'note_add', args: { text: `${i}` } }] });
     const r = await k.orchestrator.handle('dm', 'x');
     expect(r.reply).toMatch(/interrompu/);
   });
 
   it('turns AI errors into readable replies', async () => {
     const k = kitWithNotes();
-    k.llm.push(() => {
+    k.ai.push(() => {
       throw new AiError('quota', 'rate_limit');
     });
     expect((await k.orchestrator.handle('dm', 'x')).reply).toMatch(/limite les requêtes/);
@@ -109,11 +109,11 @@ describe('Orchestrator', () => {
 
   it('reset starts an empty context', async () => {
     const k = kitWithNotes();
-    k.llm.push('a', 'b');
+    k.ai.push('a', 'b');
     await k.orchestrator.handle('dm', 'un');
     k.store.reset('dm');
     await k.orchestrator.handle('dm', 'deux');
-    expect(k.llm.requests[1]!.messages).toEqual([{ role: 'user', content: 'deux' }]);
+    expect(k.ai.requests[1]!.messages).toEqual([{ role: 'user', content: 'deux' }]);
   });
 
   it('includes context providers and the personality only when provided', async () => {
@@ -131,7 +131,7 @@ describe('PersonalitySource', () => {
     const warnings: string[] = [];
     const logger = { ...silentLogger, warn: (_o: unknown, msg: string) => warnings.push(msg) } as unknown as typeof silentLogger;
     const k = createTestKit();
-    const path = (k.personality as unknown as { path: string }).path;
+    const path = k.config.PERSONALITY_PATH;
     const p = new PersonalitySource(path, logger);
     expect(p.get()).toBeUndefined();
     expect(p.get()).toBeUndefined();

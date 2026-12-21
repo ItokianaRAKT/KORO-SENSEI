@@ -1,0 +1,14 @@
+import { SlashCommandBuilder } from 'discord.js';
+import { resetCommand } from './reset.js';
+import type { SlashCommand } from './types.js';
+
+const helpCommand: SlashCommand = {
+  data: new SlashCommandBuilder().setName('help').setDescription('Lister les commandes de Kuro-sensei'),
+  run: () =>
+    [
+      '**Kuro-sensei** — écris-moi en message privé, ou utilise :',
+      ...commands.map((c) => `• \`/${c.data.name}\` — ${c.data.description}`),
+    ].join('\n'),
+};
+
+export const commands: SlashCommand[] = [helpCommand, resetCommand];
