@@ -41,6 +41,8 @@ import { challengeTools } from '../modules/challenges/tools.js';
 import { ResearchService } from '../modules/research/service.js';
 import { researchTools } from '../modules/research/tools.js';
 import type { SearchProvider } from '../research/types.js';
+import { WatchService } from '../modules/watch/service.js';
+import { watchTools } from '../modules/watch/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -109,6 +111,8 @@ export function createServices({ config, db, clock, logger, llm, embedder, searc
   tools.register(...challengeTools(challenges));
   const research = new ResearchService(db, clock, trackedLlm, search);
   tools.register(...researchTools(research));
+  const watch = new WatchService(db, clock, scheduler, research, notifications, logger);
+  tools.register(...watchTools(watch));
 
   return {
     config,
@@ -142,6 +146,7 @@ export function createServices({ config, db, clock, logger, llm, embedder, searc
     learning,
     challenges,
     research,
+    watch,
   };
 }
 
