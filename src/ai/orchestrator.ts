@@ -85,6 +85,14 @@ export class Orchestrator {
     return parts.join('\n\n');
   }
 
+  /** Runs a confirmation button and records its outcome in the conversation, so the AI knows it was done. */
+  async confirm(channel: string, confirmationId: string, approve: boolean): Promise<string> {
+    const { tools, store } = this.deps;
+    const outcome = await tools.executeConfirmed(confirmationId, approve);
+    await store.append(await store.active(channel), { role: 'user', content: `[Bouton de confirmation, cliqué par le propriétaire] ${outcome}` });
+    return outcome;
+  }
+
   async handle(channel: string, text: string): Promise<TurnResult> {
     const { llm, tools, store, logger } = this.deps;
     const conversationId = await store.active(channel);

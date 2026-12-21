@@ -4,7 +4,7 @@ import { defineTool } from '../../ai/tools.js';
 import { fakeOptions } from '../../testing/commands.js';
 import { createTestKit, OWNER_ID } from '../../testing/kit.js';
 import { handleDm, NOT_OWNER_REPLY } from './dm.js';
-import { confirmId, parseConfirmId, splitMessage, toDiscordPayloads } from './format.js';
+import { confirmationReply, confirmId, parseConfirmId, splitMessage, toDiscordPayloads } from './format.js';
 import { handleButton, handleCommand } from './handlers.js';
 
 let messageId = 0;
@@ -87,5 +87,26 @@ describe('formatting', () => {
     expect(parseConfirmId(confirmId('abc-1', false))).toEqual({ id: 'abc-1', approve: false });
     const payloads = toDiscordPayloads({ content: 'x'.repeat(4500), confirmations: [{ id: 'a', summary: 's' }] });
     expect(payloads.map((p) => p.components.length)).toEqual([0, 0, 1]);
+  });
+});
+
+describe('confirmation buttons', () => {
+  it('tell the AI the action was done, so it does not ask again, and show the owner a readable result', async () => {
+    const k = await createTestKit();
+    k.ai.push({ toolCalls: [{ name: 'calendar_create', args: { title: 'Réunion', start: '2026-12-22T08:00', end: '2026-12-22T09:00' } }] }, 'À confirmer.');
+    const r = (await handleDm(dm('réunion demain 8h'), k))!;
+    const reply = (await handleButton(confirmId(r.confirmations![0]!.id, true), OWNER_ID, k))!.content;
+    expect(reply).toBe('Fait : Créer l’événement « Réunion » (2026-12-22T08:00 → 2026-12-22T09:00)');
+    expect(k.fakeCalendar.events).toHaveLength(1);
+
+    k.ai.push('C’est fait, la réunion est dans ton agenda.');
+    await handleDm(dm('alors ?'), k);
+    const seen = JSON.stringify(k.ai.requests.at(-1)!.messages);
+    expect(seen).toContain('[Bouton de confirmation, cliqué par le propriétaire] Fait : Créer l’événement « Réunion »');
+  });
+
+  it('shows the event link when the provider gives one', () => {
+    expect(confirmationReply('Fait : Créer X\n{"event":{"id":"1","link":"https://calendar.google.com/event?eid=abc"}}')).toBe('Fait : Créer X\nhttps://calendar.google.com/event?eid=abc');
+    expect(confirmationReply('Échec : Créer X\nGoogle : accès refusé')).toBe('Échec : Créer X\nGoogle : accès refusé');
   });
 });
