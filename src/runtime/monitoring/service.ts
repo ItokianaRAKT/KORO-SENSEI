@@ -6,6 +6,7 @@ import type { Logger } from '../../core/logger.js';
 import type { TimeZone } from '../../core/time.js';
 import { first, type Db } from '../../db/client.js';
 import type { PlanningService } from '../../modules/planning/service.js';
+import type { AutonomyService } from '../../security/autonomy.js';
 import type { ActionGate } from '../../security/gate.js';
 import type { Scheduler } from '../jobs/scheduler.js';
 import type { NotificationService } from '../notifications/service.js';
@@ -43,6 +44,7 @@ export class MonitoringService {
       gate: ActionGate;
       planning: PlanningService;
       detectorDeps: DetectorDeps;
+      autonomy: AutonomyService;
     },
   ) {
     deps.scheduler.register('monitor.cycle', async () => void (await this.runCycle()));
@@ -63,6 +65,7 @@ export class MonitoringService {
     const now = clock.now();
     const hour = tz.localHour(now);
     if (hour < FIRST_HOUR || hour > LAST_HOUR) return null; // a late run after downtime outside the window
+    if (!(await this.deps.autonomy.initiativesActive())) return null; // suspended by the owner
     const slot = tz.hourSlot(now);
     await db.insert(monitorCycles).values({ slot, startedAt: now.toISOString() }).onConflictDoNothing();
     const cycle = await db.select().from(monitorCycles).where(eq(monitorCycles.slot, slot)).then(first);
