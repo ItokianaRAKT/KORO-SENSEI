@@ -5,13 +5,20 @@ export type IntegrationErrorKind = (typeof integrationErrorKinds)[number];
 
 const labels: Record<IntegrationErrorKind, string> = {
   auth: 'autorisation expirée ou révoquée, reconnecte le service avec `/integrations`',
-  forbidden: 'accès refusé (ressource non partagée avec Kuro ?)',
+  forbidden: 'accès refusé',
   not_found: 'élément introuvable',
   conflict: 'modifié entre-temps ailleurs',
   rate_limited: 'trop de requêtes, réessaie plus tard',
   unavailable: 'service momentanément indisponible',
   invalid: 'requête refusée',
   not_configured: 'non configuré',
+};
+
+/** Actionable explanations for known provider codes, shown instead of a guess. */
+const hints: Record<string, string> = {
+  SERVICE_DISABLED: 'l’API n’est pas activée dans ton projet Google Cloud : active « Google Calendar API » et « Google Tasks API », attends quelques minutes puis réessaie',
+  ACCESS_TOKEN_SCOPE_INSUFFICIENT: 'autorisation incomplète : relance `/integrations connecter-google` et coche toutes les cases sur l’écran de Google',
+  restricted_resource: 'page non partagée avec l’intégration : dans Notion, menu … → Connexions → ajoute l’intégration',
 };
 
 /** Normalised error of every external integration; safe to show to the owner. */
@@ -22,7 +29,7 @@ export class IntegrationError extends UserError {
     readonly detail?: string,
     readonly status?: number,
   ) {
-    super(`${provider} : ${labels[kind]}${detail ? ` (${detail})` : ''}`);
+    super(`${provider} : ${labels[kind]}${detail ? ` (${detail})` : ''}${detail && hints[detail] ? ` — ${hints[detail]}` : ''}`);
   }
 }
 
