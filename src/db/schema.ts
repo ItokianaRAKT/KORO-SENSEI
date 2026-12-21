@@ -17,3 +17,4 @@ export * from '../modules/learning/schema.js';
 export * from '../modules/challenges/schema.js';
 export * from '../modules/research/schema.js';
 export * from '../modules/watch/schema.js';
+export * from '../modules/decisions/schema.js';
