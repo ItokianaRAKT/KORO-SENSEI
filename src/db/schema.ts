@@ -10,3 +10,4 @@ export * from '../modules/knowledge/schema.js';
 export * from '../modules/projects/schema.js';
 export * from '../modules/goals/schema.js';
 export * from '../modules/tasks/schema.js';
+export * from '../modules/habits/schema.js';
