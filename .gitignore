@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+data/
+backups/
+*.db
+*.db-wal
+*.db-shm
+.env
+personality.txt
