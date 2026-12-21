@@ -10,6 +10,7 @@ import { notificationsCommand } from './notifications.js';
 import { planningCommand } from './planning.js';
 import { projectsCommand } from './projects.js';
 import { remindersCommand } from './reminders.js';
+import { researchCommand } from './research.js';
 import { resetCommand } from './reset.js';
 import { tasksCommand } from './tasks.js';
 import type { SlashCommand } from './types.js';
@@ -23,4 +24,4 @@ const helpCommand: SlashCommand = {
     ].join('\n'),
 };
 
-export const commands: SlashCommand[] = [helpCommand, resetCommand, notificationsCommand, remindersCommand, memoryCommand, knowledgeCommand, projectsCommand, goalsCommand, tasksCommand, habitsCommand, commitmentsCommand, planningCommand, learningCommand, challengesCommand];
+export const commands: SlashCommand[] = [helpCommand, resetCommand, notificationsCommand, remindersCommand, memoryCommand, knowledgeCommand, projectsCommand, goalsCommand, tasksCommand, habitsCommand, commitmentsCommand, planningCommand, learningCommand, challengesCommand, researchCommand];
