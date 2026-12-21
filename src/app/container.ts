@@ -16,6 +16,8 @@ import { ActionGate } from '../security/gate.js';
 import { PermissionService } from '../security/permissions.js';
 import { Scheduler } from '../runtime/jobs/scheduler.js';
 import { NotificationService } from '../runtime/notifications/service.js';
+import { ReminderService } from '../modules/reminders/service.js';
+import { reminderTools } from '../modules/reminders/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -43,6 +45,8 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   const notifications = new NotificationService(db, clock, settings, logger);
   scheduler.register('notifications.flush', async () => void (await notifications.flush()));
   scheduler.ensureRecurring({ type: 'notifications.flush', dedupeKey: 'notifications.flush', recurrence: { kind: 'interval', minutes: 1 } });
+  const reminders = new ReminderService(db, clock, tz, scheduler, notifications);
+  tools.register(...reminderTools(reminders, tz));
   const personality = new PersonalitySource(config.PERSONALITY_PATH, logger);
   const orchestrator = new Orchestrator({
     llm: trackedLlm,
@@ -74,6 +78,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     orchestrator,
     scheduler,
     notifications,
+    reminders,
   };
 }
 
