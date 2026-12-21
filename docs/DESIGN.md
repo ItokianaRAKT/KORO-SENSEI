@@ -1,6 +1,6 @@
 # Kuro-sensei — Conception initiale
 
-Statut : **en vigueur**, révisé le 21/12/2026 par la correction d'architecture (voir `docs/architecture/audit-2026-12-21.md` et `docs/adr/`). Les ADR priment sur ce document en cas de divergence.
+Statut : **en vigueur** ; branches 1 à 30 livrées le 21/12/2026 (rapports dans `docs/validation/`), architecture révisée le 21/12/2026 par la correction d'architecture (voir `docs/architecture/audit-2026-12-21.md` et `docs/adr/`). Les ADR priment sur ce document en cas de divergence.
 
 **Décisions définitives** : cloud uniquement, sans agent local (ADR 0001) ; PostgreSQL comme base centrale, PGlite pour le développement et les tests (ADR 0002) ; runtime sûr avec plusieurs processus (ADR 0003) ; intégrations limitées à Google Calendar, Google Tasks et Notion (ADR 0004) ; aucun hébergeur choisi, architecture indépendante de l'hébergeur (ADR 0005).
 
