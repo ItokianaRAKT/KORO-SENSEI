@@ -36,6 +36,8 @@ import { PlanningService } from '../modules/planning/service.js';
 import { planningTools } from '../modules/planning/tools.js';
 import { LearningService } from '../modules/learning/service.js';
 import { learningTools } from '../modules/learning/tools.js';
+import { ChallengeService } from '../modules/challenges/service.js';
+import { challengeTools } from '../modules/challenges/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -99,6 +101,8 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   tools.register(...planningTools(planning, tz, clock));
   const learning = new LearningService(db, clock, trackedLlm);
   tools.register(...learningTools(learning));
+  const challenges = new ChallengeService(db, clock, trackedLlm, learning);
+  tools.register(...challengeTools(challenges));
 
   return {
     config,
@@ -130,6 +134,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     commitments,
     planning,
     learning,
+    challenges,
   };
 }
 
