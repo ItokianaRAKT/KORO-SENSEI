@@ -48,10 +48,13 @@ import { DecisionService } from '../modules/decisions/service.js';
 import { decisionTools } from '../modules/decisions/tools.js';
 import { MonitoringService } from '../runtime/monitoring/service.js';
 import { GoogleCalendar } from '../integrations/google/calendar.js';
-import { GOOGLE_CALENDAR_SCOPE, GoogleAuth } from '../integrations/google/oauth.js';
+import { GoogleTasks } from '../integrations/google/tasks.js';
+import { GOOGLE_CALENDAR_SCOPE, GOOGLE_TASKS_SCOPE, GoogleAuth } from '../integrations/google/oauth.js';
 import { CalendarService } from '../modules/calendar/service.js';
 import { calendarTools } from '../modules/calendar/tools.js';
 import type { CalendarPort } from '../modules/calendar/port.js';
+import { TaskSyncService } from '../modules/tasksync/service.js';
+import type { TaskListPort } from '../modules/tasksync/port.js';
 import { HttpClient, type FetchFn } from '../integrations/http.js';
 import { SecretBox } from '../security/secrets.js';
 
@@ -67,10 +70,12 @@ export interface ContainerDeps {
   fetch?: FetchFn;
   /** Replaces Google Calendar (tests). */
   calendarPort?: CalendarPort;
+  /** Replaces Google Tasks (tests). */
+  taskListPort?: TaskListPort;
 }
 
 /** Composition root: builds every service once. Interfaces only call these services. */
-export async function createServices({ config, db, clock, logger, llm, embedder, search, fetch: fetchFn, calendarPort }: ContainerDeps) {
+export async function createServices({ config, db, clock, logger, llm, embedder, search, fetch: fetchFn, calendarPort, taskListPort }: ContainerDeps) {
   const tz = new TimeZone(config.TIMEZONE);
   const settings = new SettingsService(db, clock);
   const usage = new AiUsage(db, clock, tz, config.AI_DAILY_TOKEN_BUDGET);
@@ -121,6 +126,9 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
   const goals = new GoalService(db, clock, projects);
   const tasks = new TaskService(db, clock, projects, goals);
   tools.register(...goalTools(goals, tasks, tz, clock), ...taskTools(tasks, tz, clock));
+  const taskSync = new TaskSyncService(db, clock, tz, settings, tasks, taskListPort ?? new GoogleTasks(google), taskListPort ? async () => true : () => google.has(GOOGLE_TASKS_SCOPE), logger);
+  scheduler.register('tasks.sync', async () => void (await taskSync.sync()));
+  await scheduler.ensureRecurring({ type: 'tasks.sync', dedupeKey: 'tasks.sync', recurrence: { kind: 'interval', minutes: 10 } });
   const habits = new HabitService(db, clock, tz);
   tools.register(...habitTools(habits));
   const commitments = new CommitmentService(db, clock, tz, reminders);
@@ -172,6 +180,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     inbox,
     google,
     calendar,
+    taskSync,
     personality,
     orchestrator,
     scheduler,

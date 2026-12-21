@@ -39,5 +39,20 @@ Détails de sécurité :
 - **Planning** : les événements avec horaire retirent leur créneau du temps libre. Les événements « journée entière » (fériés, anniversaires) ne bloquent rien. Si Google est indisponible, le plan est quand même produit et le signale.
 - Titres, lieux et descriptions sont transmis à l'IA balisés `<untrusted>`.
 
+## Google Tasks (branche 24)
+- Les tâches internes restent la source de vérité. Elles sont reflétées dans une liste Google dédiée, « Kuro-sensei », créée au besoin. Tes autres listes ne sont jamais lues.
+- **Synchronisation** toutes les 10 min, et à la demande avec `/integrations synchroniser`. La table `external_links` fait la correspondance entre identifiants ; rien d'autre n'est copié.
+- **Règles de réconciliation** :
+  - Un changement d'un seul côté est recopié de l'autre côté.
+  - Si les deux côtés ont changé depuis la dernière synchronisation, la modification la plus récente l'emporte.
+  - Tâche terminée ou rouverte dans Google : même chose dans Kuro. Supprimée dans Google : annulée dans Kuro.
+  - Annulée dans Kuro : supprimée dans Google.
+  - Tâche créée dans la liste Google : importée.
+  - Les tâches déjà terminées ou annulées dans Kuro ne sont pas exportées.
+- Google Tasks ne garde que la date d'échéance. L'heure interne est conservée tant que la date ne change pas ; une date fixée dans Google donne une échéance à 23:59, heure locale.
+- Les sous-tâches sont exportées à plat. Si Google termine une tâche dont des sous-tâches sont encore ouvertes, Kuro refuse et le signale dans le compte rendu de synchronisation.
+- Après une déconnexion puis une reconnexion, les anciennes exportations sont rapprochées par titre au lieu d'être dupliquées.
+- La liste « Kuro-sensei » est la tienne : son contenu est traité comme tes propres tâches.
+
 ## Notion
 Il s'agit d'une intégration interne, avec le jeton `NOTION_TOKEN` : crée-la sur notion.so/profile/integrations, puis partage avec elle uniquement les pages et bases que Kuro peut voir. L'implémentation est prévue dans la branche 25.
