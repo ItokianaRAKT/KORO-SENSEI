@@ -13,6 +13,7 @@ export function eventView(e: CalendarEvent, tz: TimeZone) {
     start: e.allDay ? tz.formatDate(e.start) : tz.format(e.start),
     end: e.allDay ? undefined : tz.format(e.end),
     allDay: e.allDay,
+    link: e.link,
     details: wrapUntrusted([e.title, e.location, e.description?.slice(0, 500)].filter(Boolean).join('\n')),
   };
 }

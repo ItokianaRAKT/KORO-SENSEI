@@ -40,3 +40,12 @@ export function toDiscordPayloads(msg: OutgoingMessage) {
   );
   return chunks.map((content, i) => ({ content, components: i === chunks.length - 1 ? rows : [] }));
 }
+
+/** The owner sees the verdict (and the reason or link), not the raw tool JSON kept for the AI. */
+export function confirmationReply(outcome: string): string {
+  const [head = '', ...rest] = outcome.split('\n');
+  const body = rest.join('\n');
+  if (!head.startsWith('Fait')) return outcome;
+  const link = /"link":"(https:[^"]+)"/.exec(body)?.[1];
+  return link ? `${head}\n${link}` : head;
+}
