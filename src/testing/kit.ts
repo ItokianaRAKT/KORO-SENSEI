@@ -8,6 +8,7 @@ import { silentLogger } from '../core/logger.js';
 import { FakeEmbedder, FakeLLM } from './ai.js';
 import type { Db } from '../db/client.js';
 import { createTestDb } from './db.js';
+import { FakeCalendar } from './calendar.js';
 import { FakeFetch } from './http.js';
 import { FakeNotifier } from './notifier.js';
 import { FakeSearch } from './search.js';
@@ -33,6 +34,7 @@ export async function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<
   const fakeEmbedder = new FakeEmbedder();
   const fakeSearch = new FakeSearch();
   const fakeFetch = new FakeFetch();
+  const fakeCalendar = new FakeCalendar();
   const services = await createServices({
     config,
     db,
@@ -42,6 +44,7 @@ export async function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<
     embedder: fakeEmbedder,
     search: fakeSearch,
     fetch: fakeFetch.fetch,
+    calendarPort: fakeCalendar,
   });
   // Scripted LLM tests must opt in: extraction would consume scripted steps.
   await services.memory.setAutoExtract(false);
@@ -53,7 +56,7 @@ export async function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<
     await services.scheduler.tick();
     await services.notifications.flush();
   };
-  return { ...services, clock, ai: fakeLlm, fakeEmbedder, fakeSearch, fakeFetch, notifier, advance, store: services.conversations };
+  return { ...services, clock, ai: fakeLlm, fakeEmbedder, fakeSearch, fakeFetch, fakeCalendar, notifier, advance, store: services.conversations };
 }
 
 export type TestKit = Awaited<ReturnType<typeof createTestKit>>;
