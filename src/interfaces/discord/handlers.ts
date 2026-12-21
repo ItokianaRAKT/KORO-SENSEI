@@ -22,11 +22,14 @@ export async function handleCommand(
   if (!isOwner(userId, services.config.DISCORD_OWNER_ID)) return { content: NOT_OWNER_REPLY };
   const command = commands.find((c) => c.data.name === name);
   if (!command) return { content: `Commande inconnue : /${name}` };
+  const action = `/${[name, options.getSubcommand(false)].filter(Boolean).join(' ')}`;
   try {
     const out = await command.run(options, services);
+    services.audit.record({ actor: 'user', action, result: 'ok' });
     return typeof out === 'string' ? { content: out } : out;
   } catch (err) {
-    return failure(err, services, `/${name}`);
+    services.audit.record({ actor: 'user', action, result: 'error' });
+    return failure(err, services, action);
   }
 }
 

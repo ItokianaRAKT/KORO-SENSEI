@@ -43,6 +43,13 @@
       "when": 1797838723571,
       "tag": "0005_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797838981916,
+      "tag": "0006_reminders",
+      "breakpoints": true
     }
   ]
 }

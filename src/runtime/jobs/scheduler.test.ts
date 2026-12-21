@@ -150,6 +150,15 @@ describe('Scheduler', () => {
     expect(local(new Date(b.runAt))).toBe('2026-12-22 06:30');
   });
 
+  it('reschedule re-arms a cancelled job under the same key', async () => {
+    const { s, clock, runs } = setup();
+    s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'r1' });
+    s.cancel('r1');
+    s.reschedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'r1', payload: { v: 2 } });
+    await s.tick();
+    expect(runs).toEqual([expect.objectContaining({ payload: { v: 2 } })]);
+  });
+
   it('cancel by id or dedupe key', async () => {
     const { s, clock, runs, db } = setup();
     s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'c1' });

@@ -32,6 +32,17 @@ describe('TimeZone', () => {
     expect(() => tz.parse('demain')).toThrow(/Date invalide/);
   });
 
+  it('parseWhen accepts ISO, HH:mm and relative delays', () => {
+    const now = new Date('2026-12-21T05:00:00Z'); // 08:00 local
+    expect(tz.parseWhen('+30m', now).toISOString()).toBe('2026-12-21T05:30:00.000Z');
+    expect(tz.parseWhen('+2h', now).toISOString()).toBe('2026-12-21T07:00:00.000Z');
+    expect(tz.parseWhen('+1j', now).toISOString()).toBe('2026-12-22T05:00:00.000Z');
+    expect(tz.parseWhen('18:00', now).toISOString()).toBe('2026-12-21T15:00:00.000Z');
+    expect(tz.parseWhen('7h30', now).toISOString()).toBe('2026-12-22T04:30:00.000Z');
+    expect(tz.parseWhen('2026-12-24T18:00', now).toISOString()).toBe('2026-12-24T15:00:00.000Z');
+    expect(() => tz.parseWhen('25:00', now)).toThrow(/invalide/);
+  });
+
   it('handles DST zones correctly', () => {
     const paris = new TimeZone('Europe/Paris');
     expect(paris.atLocal('2026-07-01', 7).toISOString()).toBe('2026-07-01T05:00:00.000Z');

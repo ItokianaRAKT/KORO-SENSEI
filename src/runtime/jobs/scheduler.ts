@@ -105,6 +105,29 @@ export class Scheduler {
     return updated;
   }
 
+  /** Creates the job for `dedupeKey`, or re-arms the existing one (even if done/cancelled) with new timing. */
+  reschedule(input: ScheduleInput & { dedupeKey: string }): Job {
+    const existing = this.db.select().from(jobs).where(eq(jobs.dedupeKey, input.dedupeKey)).get();
+    if (!existing) return this.schedule(input);
+    if (existing.status === 'running') throw new Error(`Job ${input.dedupeKey} is running`);
+    const updated = this.db
+      .update(jobs)
+      .set({
+        runAt: input.runAt.toISOString(),
+        recurrence: input.recurrence ? recurrenceSchema.parse(input.recurrence) : null,
+        payload: input.payload ?? existing.payload,
+        status: 'pending',
+        attempts: 0,
+        lastError: null,
+        updatedAt: this.clock.now().toISOString(),
+      })
+      .where(eq(jobs.id, existing.id))
+      .returning()
+      .get() as Job;
+    this.wake();
+    return updated;
+  }
+
   cancel(idOrKey: string): boolean {
     const res = this.db
       .update(jobs)
