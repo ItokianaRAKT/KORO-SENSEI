@@ -32,14 +32,14 @@ export interface DetectorDeps {
   planning: PlanningService;
 }
 
-export type Detector = (d: DetectorDeps) => Finding[];
+export type Detector = (d: DetectorDeps) => Promise<Finding[]>;
 
 const H = 3_600_000;
 const DAY = 24 * H;
 
 export const detectors: Record<string, Detector> = {
-  tasks_overdue: ({ clock, tz, tasks }) =>
-    tasks.list({ dueBefore: clock.now() }).map((t) => ({
+  tasks_overdue: async ({ clock, tz, tasks }) =>
+    (await tasks.list({ dueBefore: clock.now() })).map((t) => ({
       detector: 'tasks_overdue',
       subjectType: 'task',
       subjectId: t.id,
@@ -48,10 +48,9 @@ export const detectors: Record<string, Detector> = {
       message: `⚠️ Tâche en retard : ${t.title} (échéance ${tz.format(new Date(t.dueAt as string))})`,
     })),
 
-  tasks_due_soon: ({ clock, tz, tasks }) => {
+  tasks_due_soon: async ({ clock, tz, tasks }) => {
     const now = clock.now();
-    return tasks
-      .list({ dueBefore: new Date(now.getTime() + 3 * H) })
+    return (await tasks.list({ dueBefore: new Date(now.getTime() + 3 * H) }))
       .filter((t) => new Date(t.dueAt as string) > now)
       .map((t) => ({
         detector: 'tasks_due_soon',
@@ -63,8 +62,8 @@ export const detectors: Record<string, Detector> = {
       }));
   },
 
-  commitments_late: ({ tz, commitments }) =>
-    commitments.late().map((c) => ({
+  commitments_late: async ({ tz, commitments }) =>
+    (await commitments.late()).map((c) => ({
       detector: 'commitments_late',
       subjectType: 'commitment',
       subjectId: c.id,
@@ -73,10 +72,10 @@ export const detectors: Record<string, Detector> = {
       message: `🤝 Engagement non tenu : ${c.description}${c.counterpart ? ` (envers ${c.counterpart})` : ''}, échéance ${tz.format(new Date(c.dueAt as string))}`,
     })),
 
-  habits_evening: ({ clock, tz, habits }) => {
+  habits_evening: async ({ clock, tz, habits }) => {
     if (tz.localHour(clock.now()) < 20) return [];
     const date = tz.localDate(clock.now());
-    return habits.pendingToday().map((h) => ({
+    return (await habits.pendingToday()).map((h) => ({
       detector: 'habits_evening',
       subjectType: 'habit',
       subjectId: h.id,
@@ -86,26 +85,31 @@ export const detectors: Record<string, Detector> = {
     }));
   },
 
-  projects_stale: ({ clock, projects }) =>
-    projects
-      .list(['active'])
-      .filter((p) => clock.now().getTime() - new Date(p.lastActivityAt).getTime() > 7 * DAY)
-      .map((p) => ({
-        detector: 'projects_stale',
-        subjectType: 'project',
-        subjectId: p.id,
-        fingerprint: `project_stale:${p.id}:${p.lastActivityAt}`,
-        severity: 1,
-        message: `📁 Projet sans activité depuis plus de 7 jours : ${p.title}`,
-        cooldownMs: 7 * DAY,
-      })),
+  // One reminder per idle week: the fingerprint changes after 7, 14, 21… days without activity.
+  projects_stale: async ({ clock, projects }) =>
+    (await projects.list(['active'])).flatMap((p) => {
+      const weeks = Math.floor((clock.now().getTime() - new Date(p.lastActivityAt).getTime()) / (7 * DAY));
+      if (weeks < 1) return [];
+      return [
+        {
+          detector: 'projects_stale',
+          subjectType: 'project',
+          subjectId: p.id,
+          fingerprint: `project_stale:${p.id}:${p.lastActivityAt}:${weeks}`,
+          severity: 1 as const,
+          message: `📁 Projet sans activité depuis ${weeks * 7} jours ou plus : ${p.title}`,
+        },
+      ];
+    }),
 
-  goals_at_risk: ({ clock, tz, goals, tasks }) =>
-    goals
-      .list()
-      .filter((g) => g.dueAt && new Date(g.dueAt).getTime() - clock.now().getTime() < 7 * DAY && new Date(g.dueAt) > clock.now())
-      .filter((g) => {
-        const p = tasks.goalProgress(g.id);
+  goals_at_risk: async ({ clock, tz, goals, tasks }) => {
+    const soon = (await goals.list()).filter(
+      (g) => g.dueAt && new Date(g.dueAt).getTime() - clock.now().getTime() < 7 * DAY && new Date(g.dueAt) > clock.now(),
+    );
+    const progress = await Promise.all(soon.map((g) => tasks.goalProgress(g.id)));
+    return soon
+      .filter((_, i) => {
+        const p = progress[i] as { done: number; total: number };
         return p.total === 0 || p.done / p.total < 0.5;
       })
       .map((g) => ({
@@ -115,10 +119,11 @@ export const detectors: Record<string, Detector> = {
         fingerprint: `goal_risk:${g.id}:${g.dueAt}`,
         severity: 2,
         message: `🎯 Objectif proche de l’échéance et peu avancé : ${g.title} (${tz.formatDate(new Date(g.dueAt as string))})`,
-      })),
+      }));
+  },
 
-  reviews_due: ({ learning }) =>
-    learning.dueReviews().map((g) => ({
+  reviews_due: async ({ learning }) =>
+    (await learning.dueReviews()).map((g) => ({
       detector: 'reviews_due',
       subjectType: 'skill_gap',
       subjectId: g.id,
@@ -127,12 +132,12 @@ export const detectors: Record<string, Detector> = {
       message: `🔁 Révision due (${g.subject}) : ${g.topic}`,
     })),
 
-  overload_today: ({ clock, tz, planning }) => {
+  overload_today: async ({ clock, tz, planning }) => {
     const date = tz.localDate(clock.now());
-    if (planning.weeklyAvailability().length === 0) return [];
-    const overload = planning.build([date]).conflicts.find((c) => c.startsWith('Surcharge'));
+    if ((await planning.weeklyAvailability()).length === 0) return [];
+    const overload = (await planning.build([date])).conflicts.find((c) => c.startsWith('Surcharge'));
     return overload
-      ? [{ detector: 'overload_today', subjectType: 'day', subjectId: date, fingerprint: `overload:${date}`, severity: 2, message: `📅 ${overload}` }]
+      ? [{ detector: 'overload_today', subjectType: 'day', subjectId: date, fingerprint: `overload:${date}`, severity: 2 as const, message: `📅 ${overload}` }]
       : [];
   },
 };

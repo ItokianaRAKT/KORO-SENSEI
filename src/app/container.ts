@@ -132,6 +132,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     planning,
     detectorDeps: { clock, tz, tasks, commitments, habits, projects, goals, learning, planning },
   });
+  await monitoring.install();
 
   return {
     config,

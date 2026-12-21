@@ -1,6 +1,6 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, pgTable, text } from 'drizzle-orm/pg-core';
 
-export const monitorCycles = sqliteTable('monitor_cycles', {
+export const monitorCycles = pgTable('monitor_cycles', {
   /** Local hour slot, e.g. 2026-12-21T09. */
   slot: text('slot').primaryKey(),
   startedAt: text('started_at').notNull(),
@@ -11,10 +11,10 @@ export const monitorCycles = sqliteTable('monitor_cycles', {
 
 export const detectionDecisions = ['ignore', 'notify', 'propose', 'act'] as const;
 
-export const detections = sqliteTable(
+export const detections = pgTable(
   'detections',
   {
-    id: integer('id').primaryKey({ autoIncrement: true }),
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
     at: text('at').notNull(),
     slot: text('slot').notNull(),
     detector: text('detector').notNull(),

@@ -4,7 +4,7 @@ import type { Clock } from '../../core/clock.js';
 import { errorMessage } from '../../core/errors.js';
 import type { Logger } from '../../core/logger.js';
 import type { TimeZone } from '../../core/time.js';
-import type { Db } from '../../db/client.js';
+import { first, type Db } from '../../db/client.js';
 import type { PlanningService } from '../../modules/planning/service.js';
 import type { ActionGate } from '../../security/gate.js';
 import type { Scheduler } from '../jobs/scheduler.js';
@@ -46,7 +46,11 @@ export class MonitoringService {
     },
   ) {
     deps.scheduler.register('monitor.cycle', async () => void (await this.runCycle()));
-    deps.scheduler.ensureRecurring({
+  }
+
+  /** Creates the hourly job once (idempotent). */
+  async install(): Promise<void> {
+    await this.deps.scheduler.ensureRecurring({
       type: 'monitor.cycle',
       dedupeKey: 'monitor.cycle',
       recurrence: { kind: 'hourly', fromHour: FIRST_HOUR, toHour: LAST_HOUR, minute: 0 },
@@ -60,11 +64,13 @@ export class MonitoringService {
     const hour = tz.localHour(now);
     if (hour < FIRST_HOUR || hour > LAST_HOUR) return null; // a late run after downtime outside the window
     const slot = tz.hourSlot(now);
-    db.insert(monitorCycles).values({ slot, startedAt: now.toISOString() }).onConflictDoNothing().run();
-    const cycle = db.select().from(monitorCycles).where(eq(monitorCycles.slot, slot)).get();
+    await db.insert(monitorCycles).values({ slot, startedAt: now.toISOString() }).onConflictDoNothing();
+    const cycle = await db.select().from(monitorCycles).where(eq(monitorCycles.slot, slot)).then(first);
     if (cycle?.finishedAt) return null;
 
-    const fresh = this.detect().filter((f) => this.isNew(f, now)).sort((a, b) => b.severity - a.severity);
+    const found = await this.detect();
+    const isNew = await Promise.all(found.map((f) => this.isNew(f, now)));
+    const fresh = found.filter((_, i) => isNew[i]).sort((a, b) => b.severity - a.severity);
     let escalated = false;
     if (fresh.length > 0) {
       const decisions = new Map<string, Decision>();
@@ -73,7 +79,7 @@ export class MonitoringService {
       for (const f of fresh) {
         decisions.set(f.fingerprint, 'notify');
         if (f.detector === 'overload_today') {
-          const r = this.proposePlan(f.subjectId);
+          const r = await this.proposePlan(f.subjectId);
           decisions.set(f.fingerprint, r.decision);
           extra.push(r.text);
           if (r.confirmation) confirmations.push(r.confirmation);
@@ -84,10 +90,11 @@ export class MonitoringService {
       const local = tz.local(now).toFormat('HH:mm');
       const content = [`🔔 **Point de ${local}**`, ...fresh.map((f) => `• ${f.message}`), ...extra, ...(advice ? ['', `💡 ${advice}`] : [])].join('\n');
       // Enqueue first: the key makes a re-run of an interrupted cycle harmless.
-      this.deps.notifications.enqueue({ dedupeKey: `monitor:${slot}`, kind: 'proactive', content, confirmations });
-      db.transaction(() => {
+      await this.deps.notifications.enqueue({ dedupeKey: `monitor:${slot}`, kind: 'proactive', content, confirmations });
+      await db.transaction(async () => {
         for (const f of fresh)
-          db.insert(detections)
+          await db
+            .insert(detections)
             .values({
               at: now.toISOString(),
               slot,
@@ -100,27 +107,26 @@ export class MonitoringService {
               decision: decisions.get(f.fingerprint) ?? 'notify',
               cooldownUntil: f.cooldownMs ? new Date(now.getTime() + f.cooldownMs).toISOString() : null,
             })
-            .onConflictDoNothing()
-            .run();
+            .onConflictDoNothing();
       });
     }
-    db.update(monitorCycles)
+    await db
+      .update(monitorCycles)
       .set({ finishedAt: clock.now().toISOString(), findingsCount: fresh.length, aiCalls: escalated ? 1 : 0 })
-      .where(eq(monitorCycles.slot, slot))
-      .run();
+      .where(eq(monitorCycles.slot, slot));
     logger.info({ slot, findings: fresh.length, escalated }, 'Monitoring cycle done');
     return { slot, findings: fresh, escalated };
   }
 
   recentDetections(limit = 20) {
-    return this.deps.db.select().from(detections).orderBy(sql`${detections.id} desc`).limit(limit).all();
+    return this.deps.db.select().from(detections).orderBy(sql`${detections.id} desc`).limit(limit);
   }
 
-  private detect(): Finding[] {
+  private async detect(): Promise<Finding[]> {
     const out: Finding[] = [];
     for (const [name, detector] of Object.entries(detectors)) {
       try {
-        out.push(...detector(this.deps.detectorDeps));
+        out.push(...(await detector(this.deps.detectorDeps)));
       } catch (err) {
         this.deps.logger.error({ err, detector: name }, 'Detector failed');
       }
@@ -128,25 +134,25 @@ export class MonitoringService {
     return out;
   }
 
-  private isNew(f: Finding, now: Date): boolean {
+  private async isNew(f: Finding, now: Date): Promise<boolean> {
     const { db } = this.deps;
-    if (db.select({ id: detections.id }).from(detections).where(eq(detections.fingerprint, f.fingerprint)).get()) return false;
-    const cooling = db
+    if (await db.select({ id: detections.id }).from(detections).where(eq(detections.fingerprint, f.fingerprint)).then(first)) return false;
+    const cooling = await db
       .select({ id: detections.id })
       .from(detections)
       .where(and(eq(detections.detector, f.detector), eq(detections.subjectId, f.subjectId), gt(detections.cooldownUntil, now.toISOString())))
-      .get();
+      .then(first);
     return !cooling;
   }
 
   /** Overload: propose today's plan; the permission level decides act / propose / confirm. */
-  private proposePlan(date: string): { decision: Decision; text: string; confirmation?: { id: string; summary: string } } {
+  private async proposePlan(date: string): Promise<{ decision: Decision; text: string; confirmation?: { id: string; summary: string } }> {
     try {
-      const plan = this.deps.planning.propose('daily', date);
+      const plan = await this.deps.planning.propose('daily', date);
       const summary = 'Accepter le plan du jour proposé (rappels de début de bloc)';
-      const g = this.deps.gate.request({ capability: 'plan.apply', action: 'plan_accept', summary, payload: { id: plan.id } });
+      const g = await this.deps.gate.request({ capability: 'plan.apply', action: 'plan_accept', summary, payload: { id: plan.id } });
       if (g.kind === 'allowed') {
-        const r = this.deps.planning.accept(plan.id);
+        const r = await this.deps.planning.accept(plan.id);
         return { decision: 'act', text: `→ Plan du jour accepté automatiquement (${r.reminders} rappels).` };
       }
       if (g.kind === 'needs_confirmation')
@@ -163,11 +169,13 @@ export class MonitoringService {
     if (!findings.some((f) => f.severity === 3) && findings.length < 3) return undefined;
     const { db, tz, clock, llm, logger } = this.deps;
     const dayStart = tz.local(clock.now()).startOf('day').toFormat("yyyy-MM-dd'T'HH");
-    const used = db
-      .select({ n: sql<number>`coalesce(sum(${monitorCycles.aiCalls}), 0)` })
-      .from(monitorCycles)
-      .where(gte(monitorCycles.slot, dayStart))
-      .get()?.n;
+    const used = (
+      await db
+        .select({ n: sql<number>`coalesce(sum(${monitorCycles.aiCalls}), 0)::int` })
+        .from(monitorCycles)
+        .where(gte(monitorCycles.slot, dayStart))
+        .then(first)
+    )?.n;
     if ((used ?? 0) >= MAX_AI_ESCALATIONS_PER_DAY) return undefined;
     try {
       const res = await llm.complete({
