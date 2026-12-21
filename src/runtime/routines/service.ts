@@ -12,6 +12,7 @@ import type { HabitService } from '../../modules/habits/service.js';
 import type { LearningService } from '../../modules/learning/service.js';
 import type { TaskService } from '../../modules/tasks/service.js';
 import { wrapUntrusted } from '../../research/types.js';
+import type { AutonomyService } from '../../security/autonomy.js';
 import type { JobContext, Scheduler } from '../jobs/scheduler.js';
 import type { NotificationService } from '../notifications/service.js';
 
@@ -53,6 +54,7 @@ export class RoutineService {
       commitments: CommitmentService;
       learning: LearningService;
       calendar: CalendarService;
+      autonomy: AutonomyService;
     },
   ) {
     for (const kind of routineKinds) d.scheduler.register(`routine.${kind}`, (ctx) => this.onJob(kind, ctx));
@@ -87,6 +89,7 @@ export class RoutineService {
   }
 
   private async onJob(kind: RoutineKind, ctx: JobContext): Promise<void> {
+    if (!(await this.d.autonomy.initiativesActive())) return;
     if (ctx.lateByMs > MAX_LATE_MS) {
       this.d.logger.info({ kind, lateByMs: ctx.lateByMs }, 'Routine skipped: too late');
       return;

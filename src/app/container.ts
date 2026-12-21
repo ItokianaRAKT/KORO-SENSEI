@@ -63,6 +63,8 @@ import { TaskSyncService } from '../modules/tasksync/service.js';
 import type { TaskListPort } from '../modules/tasksync/port.js';
 import { HttpClient, type FetchFn } from '../integrations/http.js';
 import { SecretBox } from '../security/secrets.js';
+import { AutonomyService } from '../security/autonomy.js';
+import { autonomyTools } from '../security/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -93,8 +95,10 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
   const audit = new AuditService(db, clock);
   const confirmations = new ConfirmationService(db, clock);
   const gate = new ActionGate(permissions, confirmations, audit);
+  const autonomy = new AutonomyService(settings, clock, audit);
   const tools = new ToolRegistry(permissions, gate, confirmations, audit, logger);
   const conversations = new ConversationStore(db, clock);
+  tools.register(...autonomyTools(autonomy, clock));
   const inbox = new Inbox(db, clock);
   const secrets = config.ENCRYPTION_KEY ? new SecretBox(config.ENCRYPTION_KEY, config.ENCRYPTION_KEY_PREVIOUS) : undefined;
   const googleConfig =
@@ -168,11 +172,12 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     gate,
     planning,
     detectorDeps: { clock, tz, tasks, commitments, habits, projects, goals, learning, planning },
+    autonomy,
   });
   await monitoring.install();
-  const routines = new RoutineService({ clock, tz, logger, settings, scheduler, notifications, llm: trackedLlm, personality, tasks, habits, commitments, learning, calendar });
+  const routines = new RoutineService({ clock, tz, logger, settings, scheduler, notifications, llm: trackedLlm, personality, tasks, habits, commitments, learning, calendar, autonomy });
   await routines.install();
-  const reviews = new ReviewService(db, clock, tz, trackedLlm, logger, { tasks, habits, goals, projects }, notifications, scheduler);
+  const reviews = new ReviewService(db, clock, tz, trackedLlm, logger, { tasks, habits, goals, projects }, notifications, scheduler, autonomy);
   await reviews.install(scheduler);
 
   return {
@@ -189,6 +194,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     audit,
     confirmations,
     gate,
+    autonomy,
     tools,
     conversations,
     inbox,

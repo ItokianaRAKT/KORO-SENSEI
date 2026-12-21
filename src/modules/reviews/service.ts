@@ -16,6 +16,7 @@ import { tasks } from '../tasks/schema.js';
 import type { TaskService } from '../tasks/service.js';
 import type { JobContext, Scheduler } from '../../runtime/jobs/scheduler.js';
 import type { NotificationService } from '../../runtime/notifications/service.js';
+import type { AutonomyService } from '../../security/autonomy.js';
 import { reviews, type Retrospective, type ReviewPeriod, type ReviewStats } from './schema.js';
 
 export type Review = typeof reviews.$inferSelect;
@@ -32,6 +33,7 @@ export class ReviewService {
     private readonly services: { tasks: TaskService; habits: HabitService; goals: GoalService; projects: ProjectService },
     private readonly notifications: NotificationService,
     scheduler: Scheduler,
+    private readonly autonomy: AutonomyService,
   ) {
     scheduler.register('review.weekly', (ctx) => this.onJob('week', ctx));
     scheduler.register('review.monthly', (ctx) => this.onJob('month', ctx));
@@ -44,7 +46,7 @@ export class ReviewService {
   }
 
   private async onJob(period: ReviewPeriod, ctx: JobContext): Promise<void> {
-    if (ctx.lateByMs > 12 * 3_600_000) return; // after a long downtime, /bilan remains available on demand
+    if (ctx.lateByMs > 12 * 3_600_000 || !(await this.autonomy.initiativesActive())) return; // after a long downtime, /bilan remains available on demand
     const date = this.tz.localDate(ctx.scheduledFor);
     if (period === 'month' && !date.endsWith('-01')) return;
     const start = period === 'week' ? this.periodStart('week', date) : this.previousStart('month', date);

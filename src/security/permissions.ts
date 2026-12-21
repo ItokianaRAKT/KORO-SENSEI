@@ -38,6 +38,12 @@ export class PermissionService {
       .onConflictDoUpdate({ target: permissions.capability, set: { level: level as PermissionLevel, updatedAt } });
   }
 
+  /** Back to the module's default level. */
+  async reset(capability: string): Promise<void> {
+    if (!this.defaults.has(capability)) throw new UserError(`Capacité inconnue : ${capability}`);
+    await this.db.delete(permissions).where(eq(permissions.capability, capability));
+  }
+
   async list(): Promise<{ capability: string; level: PermissionLevel; description: string; isDefault: boolean }[]> {
     const overrides = new Map((await this.db.select().from(permissions)).map((r) => [r.capability, r.level]));
     return [...this.defaults.entries()]
