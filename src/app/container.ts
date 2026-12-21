@@ -24,6 +24,10 @@ import { KnowledgeService } from '../modules/knowledge/service.js';
 import { knowledgeTools } from '../modules/knowledge/tools.js';
 import { ProjectService } from '../modules/projects/service.js';
 import { projectTools } from '../modules/projects/tools.js';
+import { GoalService } from '../modules/goals/service.js';
+import { goalTools } from '../modules/goals/tools.js';
+import { TaskService } from '../modules/tasks/service.js';
+import { taskTools } from '../modules/tasks/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -76,6 +80,9 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   scheduler.ensureRecurring({ type: 'knowledge.reindex', dedupeKey: 'knowledge.reindex', recurrence: { kind: 'daily', hour: 3, minute: 10 } });
   const projects = new ProjectService(db, clock);
   tools.register(...projectTools(projects, tz, clock));
+  const goals = new GoalService(db, clock, projects);
+  const tasks = new TaskService(db, clock, projects, goals);
+  tools.register(...goalTools(goals, tasks, tz, clock), ...taskTools(tasks, tz, clock));
 
   return {
     config,
@@ -101,6 +108,8 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     memory,
     knowledge,
     projects,
+    goals,
+    tasks,
   };
 }
 
