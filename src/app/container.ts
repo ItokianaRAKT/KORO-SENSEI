@@ -49,6 +49,10 @@ import { decisionTools } from '../modules/decisions/tools.js';
 import { MonitoringService } from '../runtime/monitoring/service.js';
 import { GoogleCalendar } from '../integrations/google/calendar.js';
 import { GoogleTasks } from '../integrations/google/tasks.js';
+import { NotionApi } from '../integrations/notion/api.js';
+import { NotionService } from '../modules/notion/service.js';
+import { notionTools } from '../modules/notion/tools.js';
+import type { NotionPort } from '../modules/notion/port.js';
 import { GOOGLE_CALENDAR_SCOPE, GOOGLE_TASKS_SCOPE, GoogleAuth } from '../integrations/google/oauth.js';
 import { CalendarService } from '../modules/calendar/service.js';
 import { calendarTools } from '../modules/calendar/tools.js';
@@ -72,10 +76,12 @@ export interface ContainerDeps {
   calendarPort?: CalendarPort;
   /** Replaces Google Tasks (tests). */
   taskListPort?: TaskListPort;
+  /** Replaces the Notion API (tests). */
+  notionPort?: NotionPort;
 }
 
 /** Composition root: builds every service once. Interfaces only call these services. */
-export async function createServices({ config, db, clock, logger, llm, embedder, search, fetch: fetchFn, calendarPort, taskListPort }: ContainerDeps) {
+export async function createServices({ config, db, clock, logger, llm, embedder, search, fetch: fetchFn, calendarPort, taskListPort, notionPort }: ContainerDeps) {
   const tz = new TimeZone(config.TIMEZONE);
   const settings = new SettingsService(db, clock);
   const usage = new AiUsage(db, clock, tz, config.AI_DAILY_TOKEN_BUDGET);
@@ -117,6 +123,8 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
   orchestrator.addTurnListener((text, conversationId) => memory.extractFrom(text, conversationId));
   scheduler.register('memory.reindex', async () => void (await memory.reindex()));
   await scheduler.ensureRecurring({ type: 'memory.reindex', dedupeKey: 'memory.reindex', recurrence: { kind: 'daily', hour: 3, minute: 0 } });
+  const notion = new NotionService(notionPort ?? (config.NOTION_TOKEN ? new NotionApi(new HttpClient('Notion', { fetch: fetchFn }), config.NOTION_TOKEN) : undefined));
+  tools.register(...notionTools(notion));
   const knowledge = new KnowledgeService(db, clock, trackedEmbedder, logger);
   tools.register(...knowledgeTools(knowledge));
   scheduler.register('knowledge.reindex', async () => void (await knowledge.reindex()));
@@ -181,6 +189,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     google,
     calendar,
     taskSync,
+    notion,
     personality,
     orchestrator,
     scheduler,

@@ -54,5 +54,16 @@ Détails de sécurité :
 - Après une déconnexion puis une reconnexion, les anciennes exportations sont rapprochées par titre au lieu d'être dupliquées.
 - La liste « Kuro-sensei » est la tienne : son contenu est traité comme tes propres tâches.
 
-## Notion
-Il s'agit d'une intégration interne, avec le jeton `NOTION_TOKEN` : crée-la sur notion.so/profile/integrations, puis partage avec elle uniquement les pages et bases que Kuro peut voir. L'implémentation est prévue dans la branche 25.
+## Notion (branche 25, facultatif)
+1. Sur notion.so/profile/integrations, crée une intégration **interne** et copie son jeton dans `NOTION_TOKEN`.
+2. Dans Notion, ouvre chaque page ou base que Kuro peut voir, puis menu `…` → **Connexions** → ajoute l'intégration. Kuro ne voit rien d'autre.
+3. `/notion chercher|lire|noter`. Outils IA :
+   - lecture, automatique : `notion_search`, `notion_read_page`, `notion_describe_source`, `notion_query` ;
+   - écriture, avec confirmation par défaut : `notion_create_page`, `notion_update_page`.
+
+Détails :
+- **API** en version `2025-09-03` : les bases exposent des « data sources », interrogées par `data_sources/{id}/query`.
+- **Propriétés** : les valeurs texte sont converties selon le type déclaré (titre, texte, nombre, sélection, statut, multi-sélection séparée par des virgules, date ISO, case à cocher, URL, e-mail, téléphone). Les autres types sont lisibles mais pas modifiables. Une propriété inconnue est refusée avant toute écriture.
+- **Lecture** : seulement les blocs de premier niveau, 500 blocs et 12 000 caractères au maximum (le contenu tronqué est signalé).
+- **Prompt injection** : tout ce qui vient de Notion arrive à l'IA balisé `<untrusted>`, et la consigne système interdit d'agir sur cette seule base. Les écritures restent soumises à confirmation.
+- **Limites de débit** : environ 3 requêtes/s par intégration. Les réponses 429 sont retentées en respectant `Retry-After`.
