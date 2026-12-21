@@ -1,0 +1,72 @@
+import { ConversationStore } from '../ai/conversation.js';
+import { Orchestrator } from '../ai/orchestrator.js';
+import { PersonalitySource } from '../ai/personality.js';
+import type { Embedder, LLM } from '../ai/provider/types.js';
+import { ToolRegistry } from '../ai/tools.js';
+import { AiUsage, TrackedEmbedder, TrackedLLM } from '../ai/usage.js';
+import type { Clock } from '../core/clock.js';
+import type { Config } from '../core/config.js';
+import type { Logger } from '../core/logger.js';
+import { SettingsService } from '../core/settings.js';
+import { TimeZone } from '../core/time.js';
+import type { Db } from '../db/client.js';
+import { AuditService } from '../security/audit.js';
+import { ConfirmationService } from '../security/confirmations.js';
+import { ActionGate } from '../security/gate.js';
+import { PermissionService } from '../security/permissions.js';
+
+export interface ContainerDeps {
+  config: Config;
+  db: Db;
+  clock: Clock;
+  logger: Logger;
+  llm: LLM;
+  embedder?: Embedder;
+}
+
+/** Composition root: builds every service once. Interfaces only call these services. */
+export function createServices({ config, db, clock, logger, llm, embedder }: ContainerDeps) {
+  const tz = new TimeZone(config.TIMEZONE);
+  const settings = new SettingsService(db, clock);
+  const usage = new AiUsage(db, clock, tz, config.AI_DAILY_TOKEN_BUDGET);
+  const trackedLlm = new TrackedLLM(llm, usage);
+  const trackedEmbedder = embedder ? new TrackedEmbedder(embedder, usage) : undefined;
+  const permissions = new PermissionService(db, clock);
+  const audit = new AuditService(db, clock);
+  const confirmations = new ConfirmationService(db, clock);
+  const gate = new ActionGate(permissions, confirmations, audit);
+  const tools = new ToolRegistry(permissions, gate, confirmations, audit, logger);
+  const conversations = new ConversationStore(db, clock);
+  const personality = new PersonalitySource(config.PERSONALITY_PATH, logger);
+  const orchestrator = new Orchestrator({
+    llm: trackedLlm,
+    tools,
+    store: conversations,
+    personality,
+    clock,
+    tz,
+    logger,
+  });
+
+  return {
+    config,
+    db,
+    clock,
+    tz,
+    logger,
+    settings,
+    usage,
+    llm: trackedLlm,
+    embedder: trackedEmbedder,
+    permissions,
+    audit,
+    confirmations,
+    gate,
+    tools,
+    conversations,
+    personality,
+    orchestrator,
+  };
+}
+
+export type Services = ReturnType<typeof createServices>;
