@@ -20,6 +20,8 @@ import { ReminderService } from '../modules/reminders/service.js';
 import { reminderTools } from '../modules/reminders/tools.js';
 import { MemoryService } from '../modules/memory/service.js';
 import { memoryTools } from '../modules/memory/tools.js';
+import { KnowledgeService } from '../modules/knowledge/service.js';
+import { knowledgeTools } from '../modules/knowledge/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -66,6 +68,10 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   orchestrator.addTurnListener((text, conversationId) => memory.extractFrom(text, conversationId));
   scheduler.register('memory.reindex', async () => void (await memory.reindex()));
   scheduler.ensureRecurring({ type: 'memory.reindex', dedupeKey: 'memory.reindex', recurrence: { kind: 'daily', hour: 3, minute: 0 } });
+  const knowledge = new KnowledgeService(db, clock, trackedEmbedder, logger);
+  tools.register(...knowledgeTools(knowledge));
+  scheduler.register('knowledge.reindex', async () => void (await knowledge.reindex()));
+  scheduler.ensureRecurring({ type: 'knowledge.reindex', dedupeKey: 'knowledge.reindex', recurrence: { kind: 'daily', hour: 3, minute: 10 } });
 
   return {
     config,
@@ -89,6 +95,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     notifications,
     reminders,
     memory,
+    knowledge,
   };
 }
 
