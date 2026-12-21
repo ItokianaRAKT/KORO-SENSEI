@@ -2,7 +2,7 @@ import { and, eq, lte } from 'drizzle-orm';
 import type { Clock } from '../core/clock.js';
 import { NotFoundError, UserError } from '../core/errors.js';
 import { newId } from '../core/ids.js';
-import type { Db } from '../db/client.js';
+import { type Db, first } from '../db/client.js';
 import { pendingConfirmations } from './schema.js';
 
 export type PendingConfirmation = typeof pendingConfirmations.$inferSelect;
@@ -15,7 +15,7 @@ export class ConfirmationService {
     private readonly clock: Clock,
   ) {}
 
-  create(input: { action: string; capability: string; summary: string; payload: unknown }, ttlMs = DEFAULT_TTL_MS) {
+  async create(input: { action: string; capability: string; summary: string; payload: unknown }, ttlMs = DEFAULT_TTL_MS) {
     const now = this.clock.now();
     const row = {
       id: newId(),
@@ -25,40 +25,39 @@ export class ConfirmationService {
       updatedAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + ttlMs).toISOString(),
     };
-    this.db.insert(pendingConfirmations).values(row).run();
+    await this.db.insert(pendingConfirmations).values(row);
     return row;
   }
 
-  pending(): PendingConfirmation[] {
-    this.expire();
-    return this.db.select().from(pendingConfirmations).where(eq(pendingConfirmations.status, 'pending')).all();
+  async pending(): Promise<PendingConfirmation[]> {
+    await this.expire();
+    return this.db.select().from(pendingConfirmations).where(eq(pendingConfirmations.status, 'pending'));
   }
 
   /**
    * Atomically moves a pending confirmation to approved/rejected.
    * Returns the row only if this call made the transition (a double click resolves once).
    */
-  resolve(id: string, approve: boolean): PendingConfirmation {
-    this.expire();
+  async resolve(id: string, approve: boolean): Promise<PendingConfirmation> {
+    await this.expire();
     const status = approve ? 'approved' : 'rejected';
-    const updated = this.db
+    const updated = await this.db
       .update(pendingConfirmations)
       .set({ status, updatedAt: this.clock.now().toISOString() })
       .where(and(eq(pendingConfirmations.id, id), eq(pendingConfirmations.status, 'pending')))
       .returning()
-      .get();
+      .then(first);
     if (updated) return updated;
-    const existing = this.db.select().from(pendingConfirmations).where(eq(pendingConfirmations.id, id)).get();
+    const existing = await this.db.select().from(pendingConfirmations).where(eq(pendingConfirmations.id, id)).then(first);
     if (!existing) throw new NotFoundError('Confirmation', id);
     throw new UserError(`Cette demande est déjà ${existing.status === 'expired' ? 'expirée' : 'traitée'}.`);
   }
 
-  private expire(): void {
+  private async expire(): Promise<void> {
     const now = this.clock.now().toISOString();
-    this.db
+    await this.db
       .update(pendingConfirmations)
       .set({ status: 'expired', updatedAt: now })
-      .where(and(eq(pendingConfirmations.status, 'pending'), lte(pendingConfirmations.expiresAt, now)))
-      .run();
+      .where(and(eq(pendingConfirmations.status, 'pending'), lte(pendingConfirmations.expiresAt, now)));
   }
 }

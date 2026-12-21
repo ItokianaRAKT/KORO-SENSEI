@@ -15,7 +15,7 @@ export const researchCommand: SlashCommand = {
     .addSubcommand((s) => s.setName('historique').setDescription('Recherches récentes')),
   async run(o, s) {
     if (o.getSubcommand(false) === 'historique') {
-      const runs = s.research.history();
+      const runs = await s.research.history();
       return runs.length ? runs.map((r) => `• ${s.tz.format(new Date(r.createdAt))} — ${r.query} (${r.results.length} sources)`).join('\n') : 'Aucune recherche.';
     }
     const run = await s.research.research(o.getString('requete') ?? '');

@@ -1,145 +1,19 @@
 {
   "version": "7",
-  "dialect": "sqlite",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "6",
-      "when": 1797837881970,
-      "tag": "0000_foundation",
+      "version": "7",
+      "when": 1797849203607,
+      "tag": "0000_baseline",
       "breakpoints": true
     },
     {
       "idx": 1,
-      "version": "6",
-      "when": 1797838017508,
-      "tag": "0001_security",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "6",
-      "when": 1797838142261,
-      "tag": "0002_ai_calls",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "6",
-      "when": 1797838270373,
-      "tag": "0003_conversations",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1797838567690,
-      "tag": "0004_jobs",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1797838723571,
-      "tag": "0005_notifications",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1797838981916,
-      "tag": "0006_reminders",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "6",
-      "when": 1797839125926,
-      "tag": "0007_memory",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "6",
-      "when": 1797839335972,
-      "tag": "0008_knowledge",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "6",
-      "when": 1797839336694,
-      "tag": "0009_knowledge_fts",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "6",
-      "when": 1797839501212,
-      "tag": "0010_projects",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "6",
-      "when": 1797839658192,
-      "tag": "0011_goals_tasks",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "6",
-      "when": 1797839851741,
-      "tag": "0012_habits",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "6",
-      "when": 1797840005617,
-      "tag": "0013_commitments",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "6",
-      "when": 1797840156554,
-      "tag": "0014_planning",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "6",
-      "when": 1797840406730,
-      "tag": "0015_learning",
-      "breakpoints": true
-    },
-    {
-      "idx": 16,
-      "version": "6",
-      "when": 1797840667767,
-      "tag": "0016_challenges",
-      "breakpoints": true
-    },
-    {
-      "idx": 17,
-      "version": "6",
-      "when": 1797840871520,
-      "tag": "0017_research",
-      "breakpoints": true
-    },
-    {
-      "idx": 18,
-      "version": "6",
-      "when": 1797841035805,
-      "tag": "0018_watch",
-      "breakpoints": true
-    },
-    {
-      "idx": 19,
-      "version": "6",
-      "when": 1797841208552,
-      "tag": "0019_decisions",
+      "version": "7",
+      "when": 1797849204380,
+      "tag": "0001_knowledge_search",
       "breakpoints": true
     },
     {

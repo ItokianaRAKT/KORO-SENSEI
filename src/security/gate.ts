@@ -22,16 +22,16 @@ export class ActionGate {
     private readonly audit: AuditService,
   ) {}
 
-  request(req: GateRequest): GateDecision {
-    const level = this.permissions.level(req.capability);
+  async request(req: GateRequest): Promise<GateDecision> {
+    const level = await this.permissions.level(req.capability);
     const base = { actor: 'kuro' as const, action: req.action, capability: req.capability, payload: req.payload };
     if (level === 'auto') return { kind: 'allowed' };
     if (level === 'propose') {
-      this.audit.record({ ...base, result: 'denied' });
+      await this.audit.record({ ...base, result: 'denied' });
       return { kind: 'suggest_only' };
     }
-    const confirmation = this.confirmations.create(req);
-    this.audit.record({ ...base, targetType: 'confirmation', targetId: confirmation.id, result: 'pending' });
+    const confirmation = await this.confirmations.create(req);
+    await this.audit.record({ ...base, targetType: 'confirmation', targetId: confirmation.id, result: 'pending' });
     return { kind: 'needs_confirmation', confirmation };
   }
 }

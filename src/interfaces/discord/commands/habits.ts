@@ -30,22 +30,22 @@ export const habitsCommand: SlashCommand = {
     .addSubcommand((s) => idOption(s.setName('annuler').setDescription('Annuler la note d’aujourd’hui')))
     .addSubcommand((s) => idOption(s.setName('pause').setDescription('Désactiver une habitude')))
     .addSubcommand((s) => idOption(s.setName('reprendre').setDescription('Réactiver une habitude'))),
-  run(o, s) {
+  async run(o, s) {
     const sub = o.getSubcommand(false);
     const id = o.getString('id') ?? '';
     if (sub === 'creer') {
       const days = (o.getString('jours') ?? '').match(/[1-7]/g)?.map(Number);
-      const h = s.habits.create({ title: o.getString('titre') ?? '', frequency: toFrequency(o.getString('frequence') ?? '', days, o.getInteger('fois') ?? undefined) });
+      const h = await s.habits.create({ title: o.getString('titre') ?? '', frequency: toFrequency(o.getString('frequence') ?? '', days, o.getInteger('fois') ?? undefined) });
       return `🌱 Habitude \`${shortId(h.id)}\` créée : **${h.title}** (${describeFrequency(h.frequency)})`;
     }
     if (sub === 'fait') {
-      const h = s.habits.log(id);
-      return `✅ ${h.title} — série : ${s.habits.status(h.id).streak} 🔥`;
+      const h = await s.habits.log(id);
+      return `✅ ${h.title} — série : ${(await s.habits.status(h.id)).streak} 🔥`;
     }
-    if (sub === 'annuler') return `↩️ Note retirée : ${s.habits.unlog(id).title}`;
-    if (sub === 'pause') return `⏸️ Habitude désactivée : ${s.habits.setActive(id, false).title}`;
-    if (sub === 'reprendre') return `▶️ Habitude réactivée : ${s.habits.setActive(id, true).title}`;
-    const list = s.habits.list();
+    if (sub === 'annuler') return `↩️ Note retirée : ${(await s.habits.unlog(id)).title}`;
+    if (sub === 'pause') return `⏸️ Habitude désactivée : ${(await s.habits.setActive(id, false)).title}`;
+    if (sub === 'reprendre') return `▶️ Habitude réactivée : ${(await s.habits.setActive(id, true)).title}`;
+    const list = await s.habits.list();
     if (list.length === 0) return 'Aucune habitude active.';
     return list
       .map((h) => {

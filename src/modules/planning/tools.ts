@@ -30,8 +30,8 @@ export function planningTools(planning: PlanningService, tz: TimeZone, clock: Cl
       defaultLevel: 'auto',
       schema: z.object({ kind: z.enum(['daily', 'weekly']), date: z.string().optional().describe('YYYY-MM-DD, aujourd’hui par défaut') }),
       summary: (a) => `Proposer un plan ${a.kind}`,
-      run: (a) => {
-        const p = planning.propose(a.kind, day(a.date));
+      run: async (a) => {
+        const p = await planning.propose(a.kind, day(a.date));
         return { id: shortId(p.id), plan: describePlan(p.content, tz) };
       },
     }),
@@ -42,7 +42,7 @@ export function planningTools(planning: PlanningService, tz: TimeZone, clock: Cl
       defaultLevel: 'confirm',
       schema: z.object({ id: z.string() }),
       summary: (a) => `Accepter le plan ${a.id} (rappels de début de bloc)`,
-      run: (a) => ({ reminders: planning.accept(a.id).reminders }),
+      run: async (a) => ({ reminders: (await planning.accept(a.id)).reminders }),
     }),
     defineTool({
       name: 'availability_list',
@@ -51,7 +51,7 @@ export function planningTools(planning: PlanningService, tz: TimeZone, clock: Cl
       defaultLevel: 'auto',
       schema: z.object({}),
       summary: () => 'Lire les disponibilités',
-      run: () => planning.weeklyAvailability().map((a) => ({ weekday: a.weekday, start: a.start, end: a.end })),
+      run: async () => (await planning.weeklyAvailability()).map((a) => ({ weekday: a.weekday, start: a.start, end: a.end })),
     }),
     defineTool({
       name: 'availability_exception',
@@ -66,7 +66,7 @@ export function planningTools(planning: PlanningService, tz: TimeZone, clock: Cl
         note: z.string().optional(),
       }),
       summary: (a) => `${a.kind === 'unavailable' ? 'Indisponible' : 'Disponible'} le ${a.date}`,
-      run: (a) => planning.addException(a),
+      run: async (a) => await planning.addException(a),
     }),
   ];
 }

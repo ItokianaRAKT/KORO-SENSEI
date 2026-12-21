@@ -50,16 +50,16 @@ export const decisionsCommand: SlashCommand = {
     }
     if (sub === 'choisir') {
       const review = o.getString('bilan');
-      const d = s.decisions.decide(id, {
+      const d = await s.decisions.decide(id, {
         choice: o.getString('choix') ?? '',
         reasons: o.getString('raisons') ?? undefined,
         reviewAt: review ? s.tz.parseDue(review, s.clock.now()) : undefined,
       });
       return `✅ Choix enregistré : ${d.choice}${d.reviewAt ? ` · rappel de bilan le ${s.tz.formatDate(new Date(d.reviewAt))}` : ''}`;
     }
-    if (sub === 'bilan') return `📝 Bilan enregistré pour « ${s.decisions.review(id, o.getString('resultat') ?? '').question} ».`;
-    if (sub === 'voir') return s.decisions.describe(s.decisions.find(id));
-    const list = s.decisions.list();
+    if (sub === 'bilan') return `📝 Bilan enregistré pour « ${(await s.decisions.review(id, o.getString('resultat') ?? '')).question} ».`;
+    if (sub === 'voir') return s.decisions.describe(await s.decisions.find(id));
+    const list = await s.decisions.list();
     return list.length
       ? list.map((d) => `${d.status === 'open' ? '⚖️' : '✅'} \`${shortId(d.id)}\` ${d.question}${d.choice ? ` → ${d.choice}` : ''}`).join('\n')
       : 'Aucune décision en cours.';

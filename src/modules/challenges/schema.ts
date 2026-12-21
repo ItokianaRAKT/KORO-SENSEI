@@ -1,11 +1,11 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { pgTable, integer, text } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../db/columns.js';
 import { learningPaths } from '../learning/schema.js';
 
 export const challengeStatuses = ['proposed', 'accepted', 'done', 'failed', 'skipped'] as const;
 export type ChallengeStatus = (typeof challengeStatuses)[number];
 
-export const challenges = sqliteTable('challenges', {
+export const challenges = pgTable('challenges', {
   ...baseColumns(),
   category: text('category').notNull(),
   title: text('title').notNull(),

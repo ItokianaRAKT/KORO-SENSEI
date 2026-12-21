@@ -16,6 +16,7 @@ import { ActionGate } from '../security/gate.js';
 import { PermissionService } from '../security/permissions.js';
 import { Scheduler } from '../runtime/jobs/scheduler.js';
 import { NotificationService } from '../runtime/notifications/service.js';
+import { Inbox } from '../runtime/inbox/service.js';
 import { ReminderService } from '../modules/reminders/service.js';
 import { reminderTools } from '../modules/reminders/tools.js';
 import { MemoryService } from '../modules/memory/service.js';
@@ -58,7 +59,7 @@ export interface ContainerDeps {
 }
 
 /** Composition root: builds every service once. Interfaces only call these services. */
-export function createServices({ config, db, clock, logger, llm, embedder, search }: ContainerDeps) {
+export async function createServices({ config, db, clock, logger, llm, embedder, search }: ContainerDeps) {
   const tz = new TimeZone(config.TIMEZONE);
   const settings = new SettingsService(db, clock);
   const usage = new AiUsage(db, clock, tz, config.AI_DAILY_TOKEN_BUDGET);
@@ -70,13 +71,14 @@ export function createServices({ config, db, clock, logger, llm, embedder, searc
   const gate = new ActionGate(permissions, confirmations, audit);
   const tools = new ToolRegistry(permissions, gate, confirmations, audit, logger);
   const conversations = new ConversationStore(db, clock);
+  const inbox = new Inbox(db, clock);
   const scheduler = new Scheduler(db, clock, tz, logger);
   const notifications = new NotificationService(db, clock, settings, logger);
   scheduler.register('notifications.flush', async () => void (await notifications.flush()));
-  scheduler.ensureRecurring({ type: 'notifications.flush', dedupeKey: 'notifications.flush', recurrence: { kind: 'interval', minutes: 1 } });
+  await scheduler.ensureRecurring({ type: 'notifications.flush', dedupeKey: 'notifications.flush', recurrence: { kind: 'interval', minutes: 1 } });
   const reminders = new ReminderService(db, clock, tz, scheduler, notifications);
   tools.register(...reminderTools(reminders, tz));
-  const personality = new PersonalitySource(config.PERSONALITY_PATH, logger);
+  const personality = new PersonalitySource(config.PERSONALITY_PATH, logger, config.PERSONALITY_TEXT);
   const orchestrator = new Orchestrator({
     llm: trackedLlm,
     tools,
@@ -92,11 +94,11 @@ export function createServices({ config, db, clock, logger, llm, embedder, searc
   orchestrator.addContextProvider((text) => memory.contextFor(text));
   orchestrator.addTurnListener((text, conversationId) => memory.extractFrom(text, conversationId));
   scheduler.register('memory.reindex', async () => void (await memory.reindex()));
-  scheduler.ensureRecurring({ type: 'memory.reindex', dedupeKey: 'memory.reindex', recurrence: { kind: 'daily', hour: 3, minute: 0 } });
+  await scheduler.ensureRecurring({ type: 'memory.reindex', dedupeKey: 'memory.reindex', recurrence: { kind: 'daily', hour: 3, minute: 0 } });
   const knowledge = new KnowledgeService(db, clock, trackedEmbedder, logger);
   tools.register(...knowledgeTools(knowledge));
   scheduler.register('knowledge.reindex', async () => void (await knowledge.reindex()));
-  scheduler.ensureRecurring({ type: 'knowledge.reindex', dedupeKey: 'knowledge.reindex', recurrence: { kind: 'daily', hour: 3, minute: 10 } });
+  await scheduler.ensureRecurring({ type: 'knowledge.reindex', dedupeKey: 'knowledge.reindex', recurrence: { kind: 'daily', hour: 3, minute: 10 } });
   const projects = new ProjectService(db, clock);
   tools.register(...projectTools(projects, tz, clock));
   const goals = new GoalService(db, clock, projects);
@@ -147,6 +149,7 @@ export function createServices({ config, db, clock, logger, llm, embedder, searc
     gate,
     tools,
     conversations,
+    inbox,
     personality,
     orchestrator,
     scheduler,
@@ -169,4 +172,4 @@ export function createServices({ config, db, clock, logger, llm, embedder, searc
   };
 }
 
-export type Services = ReturnType<typeof createServices>;
+export type Services = Awaited<ReturnType<typeof createServices>>;

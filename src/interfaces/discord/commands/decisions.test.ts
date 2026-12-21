@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/decisions', () => {
   it('analyses, records a choice and a review', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('decisions', OWNER_ID, fakeOptions(sub, v), k)).content;
     k.ai.push(JSON.stringify({ options: [{ name: 'Vélo', pros: ['Sport'], cons: [], risks: [], score: 7 }, { name: 'Bus', pros: [], cons: ['Lent'], risks: [], score: 5 }], recommendation: 'Vélo', reasoning: 'Bon pour la santé.' }));
     const out = await run('analyser', { question: 'Vélo ou bus ?', options: 'Vélo | Bus' });

@@ -68,13 +68,13 @@ export const memoryCommand: SlashCommand = {
       });
       return duplicate ? `Déjà connu : ${line(memory)}` : `Retenu : ${line(memory)}`;
     }
-    if (sub === 'oublier') return `Oublié : ${s.memory.forget(o.getString('id') ?? '').content}`;
+    if (sub === 'oublier') return `Oublié : ${(await s.memory.forget(o.getString('id') ?? '')).content}`;
     if (sub === 'auto') {
-      s.memory.setAutoExtract(o.getBoolean('actif') ?? true);
-      return `Mémorisation automatique ${s.memory.isAutoExtractEnabled() ? 'activée' : 'désactivée'}.`;
+      await s.memory.setAutoExtract(o.getBoolean('actif') ?? true);
+      return `Mémorisation automatique ${await s.memory.isAutoExtractEnabled() ? 'activée' : 'désactivée'}.`;
     }
-    const list = s.memory.list((o.getString('type') ?? undefined) as MemoryKind | undefined);
-    const auto = s.memory.isAutoExtractEnabled() ? '' : '\n_(mémorisation automatique désactivée)_';
+    const list = await s.memory.list((o.getString('type') ?? undefined) as MemoryKind | undefined);
+    const auto = await s.memory.isAutoExtractEnabled() ? '' : '\n_(mémorisation automatique désactivée)_';
     return list.length ? list.slice(0, 40).map(line).join('\n') + auto : `Aucun souvenir.${auto}`;
   },
 };

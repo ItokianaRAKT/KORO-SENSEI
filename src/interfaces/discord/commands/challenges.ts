@@ -39,21 +39,21 @@ export const challengesCommand: SlashCommand = {
       });
       return `${card(c)}\n${c.description}\n\n\`/defis accepter id:${shortId(c.id)}\` pour relever le défi.`;
     }
-    if (sub === 'accepter') return `💪 Défi accepté : ${s.challenges.accept(id).title}`;
-    if (sub === 'passer') return `⏭️ Défi passé : ${s.challenges.skip(id).title}`;
+    if (sub === 'accepter') return `💪 Défi accepté : ${(await s.challenges.accept(id)).title}`;
+    if (sub === 'passer') return `⏭️ Défi passé : ${(await s.challenges.skip(id)).title}`;
     if (sub === 'soumettre') {
       const c = await s.challenges.submit(id, o.getString('resultat') ?? '');
       return `${c.status === 'done' ? '✅ Réussi' : '❌ Pas encore'} — **${c.score}/100**\n${c.feedback}`;
     }
     if (sub === 'stats') {
-      const st = s.challenges.stats();
+      const st = await s.challenges.stats();
       if (st.total === 0) return 'Aucun défi terminé pour l’instant.';
       return [
         `**${st.done}/${st.total}** réussis (${st.successRate} %) · score moyen ${st.averageScore}/100 · série ${st.streak} 🔥`,
         ...st.categories.map((c) => `• ${c.category} : ${c.done} ✅ / ${c.failed} ❌ · moy. ${c.averageScore}`),
       ].join('\n');
     }
-    const list = s.challenges.list();
+    const list = await s.challenges.list();
     return list.length ? list.map((c) => `${card(c)}${c.status === 'accepted' ? ' · 💪 en cours' : ''}`).join('\n') : 'Aucun défi en cours.';
   },
 };

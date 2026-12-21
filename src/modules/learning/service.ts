@@ -5,7 +5,7 @@ import type { LLM } from '../../ai/provider/types.js';
 import type { Clock } from '../../core/clock.js';
 import { UserError } from '../../core/errors.js';
 import { newId, pickByPrefix } from '../../core/ids.js';
-import type { Db } from '../../db/client.js';
+import { type Db, first } from '../../db/client.js';
 import { assessments, learningModules, learningPaths, learningSteps, skillGaps, type Level } from './schema.js';
 
 export type LearningPath = typeof learningPaths.$inferSelect;
@@ -58,76 +58,71 @@ export class LearningService {
     });
     const now = this.now();
     const path: LearningPath = { id: newId(), subject: input.subject.trim(), goal: input.goal.trim(), levelInitial: input.level, status: 'active', createdAt: now, updatedAt: now };
-    this.db.transaction(() => {
-      this.db.insert(learningPaths).values(path).run();
-      plan.modules.forEach((m, i) => {
+    await this.db.transaction(async () => {
+      await this.db.insert(learningPaths).values(path);
+      for (const [i, m] of plan.modules.entries()) {
         const moduleId = newId();
-        this.db.insert(learningModules).values({ id: moduleId, pathId: path.id, position: i + 1, title: m.title, status: 'todo', createdAt: now, updatedAt: now }).run();
-        m.steps.forEach((s, j) =>
-          this.db
-            .insert(learningSteps)
-            .values({ id: newId(), moduleId, position: j + 1, title: s.title, content: s.content, status: 'todo', createdAt: now, updatedAt: now })
-            .run(),
+        await this.db.insert(learningModules).values({ id: moduleId, pathId: path.id, position: i + 1, title: m.title, status: 'todo', createdAt: now, updatedAt: now });
+        await this.db.insert(learningSteps).values(
+          m.steps.map((s, j) => ({ id: newId(), moduleId, position: j + 1, title: s.title, content: s.content, status: 'todo' as const, createdAt: now, updatedAt: now })),
         );
-      });
+      }
     });
     return path;
   }
 
-  find(idPrefix: string): LearningPath {
-    return pickByPrefix(this.db.select().from(learningPaths).all(), idPrefix, 'Parcours');
+  async find(idPrefix: string): Promise<LearningPath> {
+    return pickByPrefix(await this.db.select().from(learningPaths), idPrefix, 'Parcours');
   }
 
-  list(): (LearningPath & { done: number; total: number })[] {
-    return this.db
-      .select()
-      .from(learningPaths)
-      .all()
-      .map((p) => {
-        const steps = this.steps(p.id);
+  async list(): Promise<(LearningPath & { done: number; total: number })[]> {
+    const paths = await this.db.select().from(learningPaths);
+    return Promise.all(
+      paths.map(async (p) => {
+        const steps = await this.steps(p.id);
         return { ...p, done: steps.filter((s) => s.status === 'done').length, total: steps.length };
-      });
+      }),
+    );
   }
 
   /** Steps in order, with their module. */
-  steps(pathId: string): (LearningStep & { moduleTitle: string; modulePosition: number })[] {
-    return this.db
+  async steps(pathId: string): Promise<(LearningStep & { moduleTitle: string; modulePosition: number })[]> {
+    const rows = await this.db
       .select({ step: learningSteps, moduleTitle: learningModules.title, modulePosition: learningModules.position })
       .from(learningSteps)
       .innerJoin(learningModules, eq(learningModules.id, learningSteps.moduleId))
       .where(eq(learningModules.pathId, pathId))
-      .orderBy(asc(learningModules.position), asc(learningSteps.position))
-      .all()
-      .map((r) => ({ ...r.step, moduleTitle: r.moduleTitle, modulePosition: r.modulePosition }));
+      .orderBy(asc(learningModules.position), asc(learningSteps.position));
+    return rows.map((r) => ({ ...r.step, moduleTitle: r.moduleTitle, modulePosition: r.modulePosition }));
   }
 
-  current(idPrefix: string) {
-    const p = this.find(idPrefix);
-    return { path: p, step: this.steps(p.id).find((s) => s.status !== 'done') };
+  async current(idPrefix: string) {
+    const p = await this.find(idPrefix);
+    return { path: p, step: (await this.steps(p.id)).find((s) => s.status !== 'done') };
   }
 
   /** Completes the current step; closes modules and the path when finished. */
-  completeCurrent(idPrefix: string): { step: LearningStep; pathDone: boolean } {
-    const { path, step } = this.current(idPrefix);
+  async completeCurrent(idPrefix: string): Promise<{ step: LearningStep; pathDone: boolean }> {
+    const { path, step } = await this.current(idPrefix);
     if (!step) throw new UserError('Parcours déjà terminé.');
     const now = this.now();
     let pathDone = false;
-    this.db.transaction(() => {
-      this.db.update(learningSteps).set({ status: 'done', doneAt: now, updatedAt: now }).where(eq(learningSteps.id, step.id)).run();
-      const all = this.steps(path.id);
+    await this.db.transaction(async () => {
+      await this.db.update(learningSteps).set({ status: 'done', doneAt: now, updatedAt: now }).where(eq(learningSteps.id, step.id));
+      const all = await this.steps(path.id);
       const moduleOpen = all.some((s) => s.moduleId === step.moduleId && s.status !== 'done');
-      this.db.update(learningModules).set({ status: moduleOpen ? 'doing' : 'done', updatedAt: now }).where(eq(learningModules.id, step.moduleId)).run();
+      await this.db.update(learningModules).set({ status: moduleOpen ? 'doing' : 'done', updatedAt: now }).where(eq(learningModules.id, step.moduleId));
       pathDone = all.every((s) => s.status === 'done');
-      if (pathDone) this.db.update(learningPaths).set({ status: 'done', updatedAt: now }).where(eq(learningPaths.id, path.id)).run();
+      if (pathDone) await this.db.update(learningPaths).set({ status: 'done', updatedAt: now }).where(eq(learningPaths.id, path.id));
     });
     return { step, pathDone };
   }
 
   /** Generates a question on the current step, or on a skill gap under review. */
   async quiz(idPrefix: string, gapId?: string): Promise<Assessment> {
-    const path = this.find(idPrefix);
-    const gap = gapId ? pickByPrefix(this.openGaps(path.id), gapId, 'Lacune') : undefined;
-    const step = gap ? undefined : (this.current(path.id).step ?? this.steps(path.id).at(-1));
+    const path = await this.find(idPrefix);
+    const gap = gapId ? pickByPrefix(await this.openGaps(path.id), gapId, 'Lacune') : undefined;
+    const step = gap ? undefined : ((await this.current(path.id)).step ?? (await this.steps(path.id)).at(-1));
     if (!gap && !step) throw new UserError('Ce parcours n’a pas d’étape.');
     const topic = gap ? `Révision de la lacune : ${gap.topic}` : `Étape « ${step?.title} » : ${step?.content}`;
     const { question } = await askJson(this.llm, {
@@ -151,15 +146,15 @@ export class LearningService {
       createdAt: now,
       updatedAt: now,
     };
-    this.db.insert(assessments).values(row).run();
+    await this.db.insert(assessments).values(row);
     return row;
   }
 
   /** Evaluates an answer, records gaps and updates spaced-repetition schedules. */
   async answer(assessmentPrefix: string, answer: string): Promise<Assessment & { newGaps: string[] }> {
-    const a = pickByPrefix(this.db.select().from(assessments).where(isNull(assessments.answeredAt)).all(), assessmentPrefix, 'Question');
+    const a = pickByPrefix(await this.db.select().from(assessments).where(isNull(assessments.answeredAt)), assessmentPrefix, 'Question');
     if (!answer.trim()) throw new UserError('Réponse vide.');
-    const path = this.find(a.pathId);
+    const path = await this.find(a.pathId);
     const ev = await askJson(this.llm, {
       purpose: 'analysis',
       system:
@@ -170,17 +165,16 @@ export class LearningService {
     });
     const now = this.clock.now();
     const newGaps: string[] = [];
-    this.db.transaction(() => {
-      this.db
+    await this.db.transaction(async () => {
+      await this.db
         .update(assessments)
         .set({ answer, score: Math.round(ev.score), feedback: ev.feedback, answeredAt: now.toISOString(), updatedAt: now.toISOString() })
-        .where(eq(assessments.id, a.id))
-        .run();
-      if (a.gapId) this.reviewGap(a.gapId, ev.score >= PASS_SCORE);
+        .where(eq(assessments.id, a.id));
+      if (a.gapId) await this.reviewGap(a.gapId, ev.score >= PASS_SCORE);
       if (ev.score < PASS_SCORE)
         for (const g of ev.gaps) {
-          if (this.openGaps(path.id).some((x) => x.topic.toLowerCase() === g.topic.toLowerCase())) continue;
-          this.db
+          if ((await this.openGaps(path.id)).some((x) => x.topic.toLowerCase() === g.topic.toLowerCase())) continue;
+          await this.db
             .insert(skillGaps)
             .values({
               id: newId(),
@@ -192,47 +186,44 @@ export class LearningService {
               resolvedAt: null,
               createdAt: now.toISOString(),
               updatedAt: now.toISOString(),
-            })
-            .run();
+            });
           newGaps.push(g.topic);
         }
     });
     return { ...a, answer, score: Math.round(ev.score), feedback: ev.feedback, answeredAt: now.toISOString(), newGaps };
   }
 
-  openGaps(pathId?: string): SkillGap[] {
+  async openGaps(pathId?: string): Promise<SkillGap[]> {
     return this.db
       .select()
       .from(skillGaps)
-      .where(pathId ? and(isNull(skillGaps.resolvedAt), eq(skillGaps.pathId, pathId)) : isNull(skillGaps.resolvedAt))
-      .all();
+      .where(pathId ? and(isNull(skillGaps.resolvedAt), eq(skillGaps.pathId, pathId)) : isNull(skillGaps.resolvedAt));
   }
 
   /** Gaps whose review is due now (active paths only). */
-  dueReviews(): (SkillGap & { subject: string })[] {
-    const active = this.db.select().from(learningPaths).where(eq(learningPaths.status, 'active')).all();
+  async dueReviews(): Promise<(SkillGap & { subject: string })[]> {
+    const active = await this.db.select().from(learningPaths).where(eq(learningPaths.status, 'active'));
     if (active.length === 0) return [];
     const subjects = new Map(active.map((p) => [p.id, p.subject]));
-    return this.db
+    const gaps = await this.db
       .select()
       .from(skillGaps)
-      .where(and(isNull(skillGaps.resolvedAt), lte(skillGaps.nextReviewAt, this.now()), inArray(skillGaps.pathId, [...subjects.keys()])))
-      .all()
-      .map((g) => ({ ...g, subject: subjects.get(g.pathId) as string }));
+      .where(and(isNull(skillGaps.resolvedAt), lte(skillGaps.nextReviewAt, this.now()), inArray(skillGaps.pathId, [...subjects.keys()])));
+    return gaps.map((g) => ({ ...g, subject: subjects.get(g.pathId) as string }));
   }
 
-  setStatus(idPrefix: string, status: LearningPath['status']): LearningPath {
-    const p = this.find(idPrefix);
-    this.db.update(learningPaths).set({ status, updatedAt: this.now() }).where(eq(learningPaths.id, p.id)).run();
+  async setStatus(idPrefix: string, status: LearningPath['status']): Promise<LearningPath> {
+    const p = await this.find(idPrefix);
+    await this.db.update(learningPaths).set({ status, updatedAt: this.now() }).where(eq(learningPaths.id, p.id));
     return { ...p, status };
   }
 
-  private reviewGap(gapId: string, success: boolean): void {
-    const g = this.db.select().from(skillGaps).where(eq(skillGaps.id, gapId)).get();
+  private async reviewGap(gapId: string, success: boolean): Promise<void> {
+    const g = await this.db.select().from(skillGaps).where(eq(skillGaps.id, gapId)).then(first);
     if (!g) return;
     const now = this.clock.now();
     const interval = success ? g.intervalDays * 2 + 1 : 1; // 1 → 3 → 7 → 15 → 31
-    this.db
+    await this.db
       .update(skillGaps)
       .set({
         intervalDays: interval,
@@ -240,8 +231,7 @@ export class LearningService {
         resolvedAt: success && interval > RESOLVED_AFTER_DAYS ? now.toISOString() : null,
         updatedAt: now.toISOString(),
       })
-      .where(eq(skillGaps.id, g.id))
-      .run();
+      .where(eq(skillGaps.id, g.id));
   }
 
   private now(): string {

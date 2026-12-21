@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { boolean, pgTable, jsonb, uniqueIndex, text } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { baseColumns } from '../../db/columns.js';
 
@@ -11,14 +11,14 @@ export const frequencySchema = z.discriminatedUnion('type', [
 ]);
 export type Frequency = z.infer<typeof frequencySchema>;
 
-export const habits = sqliteTable('habits', {
+export const habits = pgTable('habits', {
   ...baseColumns(),
   title: text('title').notNull(),
-  frequency: text('frequency', { mode: 'json' }).$type<Frequency>().notNull(),
-  active: integer('active', { mode: 'boolean' }).notNull(),
+  frequency: jsonb('frequency').$type<Frequency>().notNull(),
+  active: boolean('active').notNull(),
 });
 
-export const habitLogs = sqliteTable(
+export const habitLogs = pgTable(
   'habit_logs',
   {
     ...baseColumns(),

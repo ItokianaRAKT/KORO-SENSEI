@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/veille', () => {
   it('adds, runs now, lists and deletes', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('veille', OWNER_ID, fakeOptions(sub, v), k)).content;
     const added = await run('ajouter', { sujet: 'IA open source', frequence: 'weekly', heure: 8 });
     expect(added).toMatch(/« IA open source », chaque lundi à 8h/);

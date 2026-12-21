@@ -1,17 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeClock, systemClock } from '../../core/clock.js';
 import { silentLogger } from '../../core/logger.js';
 import { TimeZone } from '../../core/time.js';
 import type { Db } from '../../db/client.js';
 import { createTestDb } from '../../testing/db.js';
 import { nextOccurrence } from './recurrence.js';
-import { Scheduler } from './scheduler.js';
+import { LEASE_MS, Scheduler } from './scheduler.js';
 import { jobs } from './schema.js';
 
 const tz = new TimeZone('Indian/Antananarivo');
 const local = (d: Date) => tz.local(d).toFormat('yyyy-MM-dd HH:mm');
 
-function setup(start = '2026-12-21T03:30:00Z' /* 06:30 local */, db: Db = createTestDb()) {
+async function setup(start = '2026-12-21T03:30:00Z' /* 06:30 local */, existing?: Db) {
+  const db = existing ?? (await createTestDb());
   const clock = new FakeClock(start);
   const s = new Scheduler(db, clock, tz, silentLogger);
   const runs: { at: string; late: number; payload: unknown }[] = [];
@@ -44,29 +45,29 @@ describe('recurrence', () => {
 
 describe('Scheduler', () => {
   it('runs a one-shot job only when due, exactly once', async () => {
-    const { s, clock, runs } = setup();
-    const job = s.schedule({ type: 'probe', runAt: tz.atLocal('2026-12-21', 7), payload: { a: 1 } });
+    const { s, clock, runs } = await setup();
+    const job = await s.schedule({ type: 'probe', runAt: tz.atLocal('2026-12-21', 7), payload: { a: 1 } });
     await s.tick();
     expect(runs).toHaveLength(0);
     clock.set(tz.atLocal('2026-12-21', 7));
     await Promise.all([s.tick(), s.tick()]);
     await s.tick();
     expect(runs).toEqual([{ at: '2026-12-21 07:00', late: 0, payload: { a: 1 } }]);
-    expect(s.get(job.id)?.status).toBe('done');
+    expect((await s.get(job.id))?.status).toBe('done');
   });
 
   it('dedupe key keeps a single logical job', async () => {
-    const { s, clock, runs } = setup();
-    const a = s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'k' });
-    const b = s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'k' });
+    const { s, clock, runs } = await setup();
+    const a = await s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'k' });
+    const b = await s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'k' });
     expect(b.id).toBe(a.id);
     await s.tick();
     expect(runs).toHaveLength(1);
   });
 
   it('runs the hourly monitoring rhythm 07:00-23:00 over a whole day', async () => {
-    const { s, clock, runs } = setup('2026-12-20T21:00:00Z'); // 00:00 local
-    s.ensureRecurring({ type: 'probe', dedupeKey: 'cycle', recurrence: { kind: 'hourly', fromHour: 7, toHour: 23, minute: 0 } });
+    const { s, clock, runs } = await setup('2026-12-20T21:00:00Z'); // 00:00 local
+    await s.ensureRecurring({ type: 'probe', dedupeKey: 'cycle', recurrence: { kind: 'hourly', fromHour: 7, toHour: 23, minute: 0 } });
     for (let m = 0; m < 24 * 60; m += 5) {
       clock.advance(5 * 60_000);
       await s.tick();
@@ -75,107 +76,135 @@ describe('Scheduler', () => {
   });
 
   it('after downtime, a recurring job runs once then resumes its rhythm', async () => {
-    const { s, clock, runs } = setup();
-    const job = s.ensureRecurring({ type: 'probe', dedupeKey: 'brief', recurrence: { kind: 'daily', hour: 7, minute: 0 } });
+    const { s, clock, runs } = await setup();
+    const job = await s.ensureRecurring({ type: 'probe', dedupeKey: 'brief', recurrence: { kind: 'daily', hour: 7, minute: 0 } });
     clock.set(tz.atLocal('2026-12-24', 15)); // down for 3 days
     await s.tick();
     expect(runs).toHaveLength(1);
     expect(runs[0]!.late).toBe(3 * 86_400_000 + 8 * 3_600_000);
-    expect(local(new Date(s.get(job.id)!.runAt))).toBe('2026-12-25 07:00');
+    expect(local(new Date((await s.get(job.id))!.runAt))).toBe('2026-12-25 07:00');
   });
 
-  it('re-queues jobs interrupted by a crash when a new scheduler starts on the same database', async () => {
-    const { db, clock } = setup();
+  it('a job interrupted by a crash is taken over once its lease expires, by a new process on the same database', async () => {
+    const { db, clock } = await setup();
     const crashed = new Scheduler(db, clock, tz, silentLogger);
     crashed.register('probe', () => new Promise(() => undefined)); // never finishes: simulates a crash mid-run
-    const job = crashed.schedule({ type: 'probe', runAt: clock.now() });
+    const job = await crashed.schedule({ type: 'probe', runAt: clock.now() });
     void crashed.tick();
-    await new Promise((r) => setImmediate(r));
-    expect(crashed.get(job.id)?.status).toBe('running');
+    await vi.waitFor(async () => expect((await crashed.get(job.id))?.status).toBe('running'));
 
-    const { s, runs } = setup(clock.now().toISOString(), db);
-    s.start();
+    const restarted = await setup(clock.now().toISOString(), db);
+    const { s, runs } = restarted;
     await s.tick();
-    await s.stop();
+    expect(runs).toHaveLength(0); // the claim is still valid: another process may be running it
+    restarted.clock.advance(LEASE_MS + 1);
+    await s.tick();
     expect(runs).toHaveLength(1);
-    expect(s.get(job.id)).toMatchObject({ status: 'done', attempts: 2 });
+    expect(await s.get(job.id)).toMatchObject({ status: 'done', attempts: 2, leaseUntil: null, claimId: null });
+    expect((await s.history(job.id)).map((r) => r.status)).toEqual(['ok']);
+  });
+
+  it('two processes sharing the database run a due job once', async () => {
+    const { db, clock, s, runs } = await setup();
+    const other = new Scheduler(db, clock, tz, silentLogger);
+    let otherRuns = 0;
+    other.register('probe', () => void otherRuns++);
+    await s.schedule({ type: 'probe', runAt: clock.now() });
+    await Promise.all([s.tick(), other.tick()]);
+    expect(runs.length + otherRuns).toBe(1);
+  });
+
+  it('keeps an execution history of every attempt', async () => {
+    const { s, clock } = await setup();
+    let n = 0;
+    s.register('flaky2', () => {
+      if (++n === 1) throw new Error('first');
+    });
+    const job = await s.schedule({ type: 'flaky2', runAt: clock.now() });
+    await s.tick();
+    clock.advance(60_000);
+    await s.tick();
+    expect((await s.history(job.id)).map((r) => [r.attempt, r.status, r.error])).toEqual([
+      [2, 'ok', null],
+      [1, 'error', 'first'],
+    ]);
   });
 
   it('retries with backoff then marks failed', async () => {
-    const { s, clock } = setup();
+    const { s, clock } = await setup();
     let calls = 0;
     s.register('flaky', () => {
       calls++;
       throw new Error('boom');
     });
-    const job = s.schedule({ type: 'flaky', runAt: clock.now(), maxAttempts: 2 });
+    const job = await s.schedule({ type: 'flaky', runAt: clock.now(), maxAttempts: 2 });
     await s.tick();
-    expect(s.get(job.id)).toMatchObject({ status: 'pending', lastError: 'boom' });
+    expect(await s.get(job.id)).toMatchObject({ status: 'pending', lastError: 'boom' });
     await s.tick();
     expect(calls).toBe(1); // backoff not elapsed
     clock.advance(60_000);
     await s.tick();
-    expect(s.get(job.id)?.status).toBe('failed');
+    expect((await s.get(job.id))?.status).toBe('failed');
     expect(calls).toBe(2);
   });
 
   it('a failing recurring job is never lost', async () => {
-    const { s, clock } = setup();
+    const { s, clock } = await setup();
     s.register('bad', () => {
       throw new Error('x');
     });
-    const job = s.ensureRecurring({ type: 'bad', dedupeKey: 'r', recurrence: { kind: 'interval', minutes: 10 } });
+    const job = await s.ensureRecurring({ type: 'bad', dedupeKey: 'r', recurrence: { kind: 'interval', minutes: 10 } });
     clock.advance(10 * 60_000);
     await s.tick();
     clock.advance(60_000);
     await s.tick();
     clock.advance(120_000);
     await s.tick();
-    expect(s.get(job.id)).toMatchObject({ status: 'pending', attempts: 0 });
+    expect(await s.get(job.id)).toMatchObject({ status: 'pending', attempts: 0 });
   });
 
   it('jobs without a handler fail immediately', async () => {
-    const { s, clock } = setup();
-    const job = s.schedule({ type: 'unknown', runAt: clock.now() });
+    const { s, clock } = await setup();
+    const job = await s.schedule({ type: 'unknown', runAt: clock.now() });
     await s.tick();
-    expect(s.get(job.id)).toMatchObject({ status: 'failed', lastError: expect.stringContaining('No handler') });
+    expect(await s.get(job.id)).toMatchObject({ status: 'failed', lastError: expect.stringContaining('No handler') });
   });
 
-  it('ensureRecurring is idempotent and applies new times', () => {
-    const { s } = setup();
+  it('ensureRecurring is idempotent and applies new times', async () => {
+    const { s } = await setup();
     const r = { kind: 'daily', hour: 7, minute: 0 } as const;
-    const a = s.ensureRecurring({ type: 'probe', dedupeKey: 'x', recurrence: r });
-    expect(s.ensureRecurring({ type: 'probe', dedupeKey: 'x', recurrence: r }).runAt).toBe(a.runAt);
-    const b = s.ensureRecurring({ type: 'probe', dedupeKey: 'x', recurrence: { ...r, hour: 6, minute: 30 } });
+    const a = await s.ensureRecurring({ type: 'probe', dedupeKey: 'x', recurrence: r });
+    expect((await s.ensureRecurring({ type: 'probe', dedupeKey: 'x', recurrence: r })).runAt).toBe(a.runAt);
+    const b = await s.ensureRecurring({ type: 'probe', dedupeKey: 'x', recurrence: { ...r, hour: 6, minute: 30 } });
     expect(local(new Date(b.runAt))).toBe('2026-12-22 06:30');
   });
 
   it('reschedule re-arms a cancelled job under the same key', async () => {
-    const { s, clock, runs } = setup();
-    s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'r1' });
-    s.cancel('r1');
-    s.reschedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'r1', payload: { v: 2 } });
+    const { s, clock, runs } = await setup();
+    await s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'r1' });
+    await s.cancel('r1');
+    await s.reschedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'r1', payload: { v: 2 } });
     await s.tick();
     expect(runs).toEqual([expect.objectContaining({ payload: { v: 2 } })]);
   });
 
   it('cancel by id or dedupe key', async () => {
-    const { s, clock, runs, db } = setup();
-    s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'c1' });
-    const j = s.schedule({ type: 'probe', runAt: clock.now() });
-    expect(s.cancel('c1')).toBe(true);
-    expect(s.cancel(j.id)).toBe(true);
+    const { s, clock, runs, db } = await setup();
+    await s.schedule({ type: 'probe', runAt: clock.now(), dedupeKey: 'c1' });
+    const j = await s.schedule({ type: 'probe', runAt: clock.now() });
+    expect(await s.cancel('c1')).toBe(true);
+    expect(await s.cancel(j.id)).toBe(true);
     await s.tick();
     expect(runs).toHaveLength(0);
-    expect(db.select().from(jobs).all().every((r) => r.status === 'cancelled')).toBe(true);
+    expect((await db.select().from(jobs)).every((r) => r.status === 'cancelled')).toBe(true);
   });
 
   it('the real timer fires due jobs', async () => {
-    const s = new Scheduler(createTestDb(), systemClock, tz, silentLogger);
+    const s = new Scheduler((await createTestDb()), systemClock, tz, silentLogger);
     let ran = false;
     s.register('t', () => void (ran = true));
     s.start();
-    s.schedule({ type: 't', runAt: new Date(Date.now() + 20) });
+    await s.schedule({ type: 't', runAt: new Date(Date.now() + 20) });
     await new Promise((r) => setTimeout(r, 150));
     await s.stop();
     expect(ran).toBe(true);

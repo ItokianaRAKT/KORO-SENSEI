@@ -15,22 +15,22 @@ export const notificationsCommand: SlashCommand = {
         .addIntegerOption((o) => o.setName('heures').setDescription('Durée (vide = jusqu’à reprise)').setMinValue(1)),
     )
     .addSubcommand((s) => s.setName('reprendre').setDescription('Reprendre et envoyer les notifications en attente')),
-  run(o, s) {
+  async run(o, s) {
     const sub = o.getSubcommand(false);
     if (sub === 'pause') {
       const hours = o.getInteger('heures');
       const until = hours ? new Date(s.clock.now().getTime() + hours * 3_600_000) : undefined;
-      s.notifications.pause(until);
+      await s.notifications.pause(until);
       return until
         ? `Notifications en pause jusqu’au ${s.tz.format(until)}. Elles seront envoyées ensuite.`
         : 'Notifications en pause jusqu’à `/notifications reprendre`.';
     }
     if (sub === 'reprendre') {
-      s.notifications.resume();
+      await s.notifications.resume();
       return 'Notifications reprises. Les messages en attente partent maintenant.';
     }
-    const rows = s.notifications.history(15);
-    const paused = s.notifications.pausedUntil();
+    const rows = await s.notifications.history(15);
+    const paused = await s.notifications.pausedUntil();
     const head = paused ? `⏸️ En pause jusqu’au ${s.tz.format(paused)}\n` : '';
     if (rows.length === 0) return `${head}Aucune notification pour l’instant.`;
     return (

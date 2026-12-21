@@ -1,4 +1,4 @@
-import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { pgTable, jsonb, text } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../db/columns.js';
 
 export interface OptionAnalysis {
@@ -18,11 +18,11 @@ export interface DecisionAnalysis {
 
 export const decisionStatuses = ['open', 'decided', 'reviewed'] as const;
 
-export const decisions = sqliteTable('decisions', {
+export const decisions = pgTable('decisions', {
   ...baseColumns(),
   question: text('question').notNull(),
-  options: text('options', { mode: 'json' }).$type<string[]>().notNull(),
-  analysis: text('analysis', { mode: 'json' }).$type<DecisionAnalysis>(),
+  options: jsonb('options').$type<string[]>().notNull(),
+  analysis: jsonb('analysis').$type<DecisionAnalysis>(),
   choice: text('choice'),
   reasons: text('reasons'),
   reviewAt: text('review_at'),

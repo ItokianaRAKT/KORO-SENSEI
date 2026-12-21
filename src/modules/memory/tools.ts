@@ -41,7 +41,7 @@ export function memoryTools(service: MemoryService) {
       defaultLevel: 'confirm',
       schema: z.object({ id: z.string() }),
       summary: (a) => `Oublier le souvenir ${a.id}`,
-      run: (a) => ({ forgotten: service.forget(a.id).content }),
+      run: async (a) => ({ forgotten: (await service.forget(a.id)).content }),
     }),
   ];
 }

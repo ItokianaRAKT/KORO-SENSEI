@@ -40,13 +40,13 @@ export class TaskService {
     private readonly goals: GoalService,
   ) {}
 
-  create(input: TaskInput): Task {
+  async create(input: TaskInput): Promise<Task> {
     const title = input.title.trim();
     if (!title) throw new UserError('Titre de tâche requis.');
-    const parent = input.parentId ? this.find(input.parentId) : undefined;
+    const parent = input.parentId ? await this.find(input.parentId) : undefined;
     // Subtasks inherit their parent's links unless given explicitly.
-    const projectId = input.projectId ? this.projects.find(input.projectId).id : (parent?.projectId ?? null);
-    const goalId = input.goalId ? this.goals.find(input.goalId).id : (parent?.goalId ?? null);
+    const projectId = input.projectId ? (await this.projects.find(input.projectId)).id : (parent?.projectId ?? null);
+    const goalId = input.goalId ? (await this.goals.find(input.goalId)).id : (parent?.goalId ?? null);
     if (input.estimateMin !== undefined && input.estimateMin <= 0) throw new UserError('Estimation invalide.');
     const now = this.clock.now().toISOString();
     const row: Task = {
@@ -64,50 +64,48 @@ export class TaskService {
       createdAt: now,
       updatedAt: now,
     };
-    this.db.insert(tasks).values(row).run();
-    if (projectId) this.projects.touch(projectId, 'task_added', title);
+    await this.db.insert(tasks).values(row);
+    if (projectId) await this.projects.touch(projectId, 'task_added', title);
     return row;
   }
 
-  find(idPrefix: string): Task {
-    return pickByPrefix(this.db.select().from(tasks).all(), idPrefix, 'Tâche');
+  async find(idPrefix: string): Promise<Task> {
+    return pickByPrefix(await this.db.select().from(tasks), idPrefix, 'Tâche');
   }
 
   /** Open tasks by default, sorted by due date then priority. */
-  list(filter: TaskFilter = {}): Task[] {
+  async list(filter: TaskFilter = {}): Promise<Task[]> {
     const conds = [inArray(tasks.status, filter.statuses ?? OPEN)];
     if (filter.projectId) conds.push(eq(tasks.projectId, filter.projectId));
     if (filter.goalId) conds.push(eq(tasks.goalId, filter.goalId));
     if (filter.dueBefore) conds.push(isNotNull(tasks.dueAt), lte(tasks.dueAt, filter.dueBefore.toISOString()));
-    return this.db
-      .select()
-      .from(tasks)
-      .where(and(...conds))
-      .all()
-      .sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9') || prioOrder[a.priority] - prioOrder[b.priority]);
+    return (await this.db.select().from(tasks).where(and(...conds))).sort((a, b) => (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9') || prioOrder[a.priority] - prioOrder[b.priority]);
   }
 
-  subtasks(parentId: string): Task[] {
-    return this.db.select().from(tasks).where(eq(tasks.parentId, parentId)).all();
+  async subtasks(parentId: string): Promise<Task[]> {
+    return this.db.select().from(tasks).where(eq(tasks.parentId, parentId));
   }
 
-  setStatus(idPrefix: string, status: TaskStatus): Task {
-    const t = this.find(idPrefix);
+  async setStatus(idPrefix: string, status: TaskStatus): Promise<Task> {
+    const t = await this.find(idPrefix);
     if (t.status === status) return t;
     if (status === 'done') {
-      const open = this.subtasks(t.id).filter((s) => OPEN.includes(s.status));
+      const open = (await this.subtasks(t.id)).filter((s) => OPEN.includes(s.status));
       if (open.length) throw new UserError(`${open.length} sous-tâche(s) encore ouverte(s) : ${open.map((s) => s.title).join(', ')}.`);
     }
     const now = this.clock.now().toISOString();
     const doneAt = status === 'done' ? now : null;
-    this.db.update(tasks).set({ status, doneAt, updatedAt: now }).where(eq(tasks.id, t.id)).run();
+    await this.db.update(tasks).set({ status, doneAt, updatedAt: now }).where(eq(tasks.id, t.id));
     if (t.projectId && (status === 'done' || status === 'cancelled'))
-      this.projects.touch(t.projectId, status === 'done' ? 'task_done' : 'task_cancelled', t.title);
+      await this.projects.touch(t.projectId, status === 'done' ? 'task_done' : 'task_cancelled', t.title);
     return { ...t, status, doneAt, updatedAt: now };
   }
 
-  update(idPrefix: string, patch: { title?: string; notes?: string; priority?: Priority; dueAt?: Date | null; estimateMin?: number | null }): Task {
-    const t = this.find(idPrefix);
+  async update(
+    idPrefix: string,
+    patch: { title?: string; notes?: string; priority?: Priority; dueAt?: Date | null; estimateMin?: number | null },
+  ): Promise<Task> {
+    const t = await this.find(idPrefix);
     const now = this.clock.now().toISOString();
     const set: Partial<Task> = { updatedAt: now };
     if (patch.title?.trim()) set.title = patch.title.trim();
@@ -115,13 +113,13 @@ export class TaskService {
     if (patch.priority) set.priority = patch.priority;
     if (patch.dueAt !== undefined) set.dueAt = patch.dueAt?.toISOString() ?? null;
     if (patch.estimateMin !== undefined) set.estimateMin = patch.estimateMin;
-    this.db.update(tasks).set(set).where(eq(tasks.id, t.id)).run();
+    await this.db.update(tasks).set(set).where(eq(tasks.id, t.id));
     return this.find(t.id);
   }
 
   /** Completion ratio of the tasks linked to a goal (cancelled tasks excluded). */
-  goalProgress(goalId: string): { done: number; total: number } {
-    const linked = this.db.select().from(tasks).where(eq(tasks.goalId, goalId)).all().filter((t) => t.status !== 'cancelled');
+  async goalProgress(goalId: string): Promise<{ done: number; total: number }> {
+    const linked = (await this.db.select().from(tasks).where(eq(tasks.goalId, goalId))).filter((t) => t.status !== 'cancelled');
     return { done: linked.filter((t) => t.status === 'done').length, total: linked.length };
   }
 }

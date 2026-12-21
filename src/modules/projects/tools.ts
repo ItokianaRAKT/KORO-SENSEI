@@ -23,9 +23,9 @@ export function projectTools(projects: ProjectService, tz: TimeZone, clock: Cloc
         steps: z.array(z.string()).optional().describe('Étapes initiales'),
       }),
       summary: (a) => `Créer le projet « ${a.title} »`,
-      run: (a) => {
-        const p = projects.create({ ...a, dueAt: due(a.due) ?? undefined });
-        for (const s of a.steps ?? []) projects.addStep(p.id, s);
+      run: async (a) => {
+        const p = await projects.create({ ...a, dueAt: due(a.due) ?? undefined });
+        for (const s of a.steps ?? []) await projects.addStep(p.id, s);
         return { id: shortId(p.id), title: p.title };
       },
     }),
@@ -36,8 +36,8 @@ export function projectTools(projects: ProjectService, tz: TimeZone, clock: Cloc
       defaultLevel: 'auto',
       schema: z.object({ statuses: z.array(z.enum(projectStatuses)).optional() }),
       summary: () => 'Lister les projets',
-      run: (a) =>
-        projects.list(a.statuses).map((p) => ({
+      run: async (a) =>
+        (await projects.list(a.statuses)).map((p) => ({
           id: shortId(p.id),
           title: p.title,
           status: p.status,
@@ -53,8 +53,8 @@ export function projectTools(projects: ProjectService, tz: TimeZone, clock: Cloc
       defaultLevel: 'auto',
       schema: z.object({ id: z.string() }),
       summary: (a) => `Lire le projet ${a.id}`,
-      run: (a) => {
-        const d = projects.details(a.id);
+      run: async (a) => {
+        const d = await projects.details(a.id);
         return {
           id: shortId(d.id),
           title: d.title,
@@ -83,8 +83,8 @@ export function projectTools(projects: ProjectService, tz: TimeZone, clock: Cloc
         status: z.enum(projectStatuses).optional(),
       }),
       summary: (a) => `Modifier le projet ${a.id}`,
-      run: (a) => {
-        const p = projects.update(a.id, { ...a, dueAt: due(a.due) });
+      run: async (a) => {
+        const p = await projects.update(a.id, { ...a, dueAt: due(a.due) });
         return { id: shortId(p.id), status: p.status };
       },
     }),
@@ -95,7 +95,7 @@ export function projectTools(projects: ProjectService, tz: TimeZone, clock: Cloc
       defaultLevel: 'auto',
       schema: z.object({ id: z.string(), title: z.string() }),
       summary: (a) => `Ajouter l’étape « ${a.title} » au projet ${a.id}`,
-      run: (a) => ({ position: projects.addStep(a.id, a.title).position }),
+      run: async (a) => ({ position: (await projects.addStep(a.id, a.title)).position }),
     }),
     defineTool({
       name: 'project_complete_step',
@@ -104,7 +104,7 @@ export function projectTools(projects: ProjectService, tz: TimeZone, clock: Cloc
       defaultLevel: 'auto',
       schema: z.object({ id: z.string(), position: z.number().int().min(1) }),
       summary: (a) => `Terminer l’étape ${a.position} du projet ${a.id}`,
-      run: (a) => ({ done: projects.completeStep(a.id, a.position).title }),
+      run: async (a) => ({ done: (await projects.completeStep(a.id, a.position)).title }),
     }),
     defineTool({
       name: 'project_add_note',
@@ -113,7 +113,7 @@ export function projectTools(projects: ProjectService, tz: TimeZone, clock: Cloc
       defaultLevel: 'auto',
       schema: z.object({ id: z.string(), content: z.string() }),
       summary: (a) => `Ajouter une note au projet ${a.id}`,
-      run: (a) => projects.addNote(a.id, a.content),
+      run: async (a) => await projects.addNote(a.id, a.content),
     }),
   ];
 }

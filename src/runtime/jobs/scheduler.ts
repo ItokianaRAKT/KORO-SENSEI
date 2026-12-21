@@ -1,14 +1,15 @@
-import { and, asc, eq, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, lte, or } from 'drizzle-orm';
 import type { Clock } from '../../core/clock.js';
 import { errorMessage } from '../../core/errors.js';
 import { newId } from '../../core/ids.js';
 import type { Logger } from '../../core/logger.js';
 import type { TimeZone } from '../../core/time.js';
-import type { Db } from '../../db/client.js';
+import { detached, first, type Db } from '../../db/client.js';
 import { nextOccurrence, recurrenceSchema, type Recurrence } from './recurrence.js';
-import { jobs } from './schema.js';
+import { jobRuns, jobs } from './schema.js';
 
 export type Job = typeof jobs.$inferSelect;
+export type JobRun = typeof jobRuns.$inferSelect;
 
 export interface JobContext {
   job: Job;
@@ -32,18 +33,24 @@ export interface ScheduleInput {
 }
 
 const MAX_TIMER_MS = 30_000;
+/** A claimed job must finish within this delay; past it the claim is considered abandoned (crash) and the job is retried. */
+export const LEASE_MS = 10 * 60_000;
+const HISTORY_DAYS = 30;
 const retryDelayMs = (attempt: number) => Math.min(60_000 * 2 ** (attempt - 1), 3_600_000);
 
 /**
- * Persistent scheduler: one timer, at-least-once execution.
- * - Due jobs are claimed atomically (pending → running) before running.
- * - Jobs left `running` by a crash are re-queued on start: handlers must be idempotent.
+ * Persistent scheduler: one timer, at-least-once execution, safe with several processes on one database.
+ * - Due jobs are claimed atomically (pending → running, with a lease) before running: one runner per job.
+ * - A job whose lease expired (its process crashed) is claimed again: handlers must be idempotent.
  * - A recurring job that missed several occurrences runs once, then resumes its rhythm.
+ * - Every attempt is recorded in `job_runs`.
  */
 export class Scheduler {
   private readonly handlers = new Map<string, JobHandler>();
   private timer: NodeJS.Timeout | undefined;
   private ticking: Promise<void> | undefined;
+  private waking: Promise<void> | undefined;
+  private lastPrune = 0;
   private stopped = true;
 
   constructor(
@@ -58,7 +65,7 @@ export class Scheduler {
     this.handlers.set(type, handler);
   }
 
-  schedule(input: ScheduleInput): Job {
+  async schedule(input: ScheduleInput): Promise<Job> {
     const now = this.clock.now().toISOString();
     const row = {
       id: newId(),
@@ -72,23 +79,23 @@ export class Scheduler {
       createdAt: now,
       updatedAt: now,
     };
-    const inserted = this.db.insert(jobs).values(row).onConflictDoNothing({ target: jobs.dedupeKey }).returning().get();
-    const job = inserted ?? this.db.select().from(jobs).where(eq(jobs.dedupeKey, input.dedupeKey as string)).get();
+    const inserted = await this.db.insert(jobs).values(row).onConflictDoNothing({ target: jobs.dedupeKey }).returning().then(first);
+    const job = inserted ?? (await this.db.select().from(jobs).where(eq(jobs.dedupeKey, input.dedupeKey as string)).then(first));
     if (!job) throw new Error('Job insertion failed');
     this.wake();
     return job;
   }
 
   /** Creates or updates a recurring job identified by `dedupeKey` (e.g. configurable routines). */
-  ensureRecurring(input: { type: string; dedupeKey: string; recurrence: Recurrence; payload?: Record<string, unknown> }): Job {
+  async ensureRecurring(input: { type: string; dedupeKey: string; recurrence: Recurrence; payload?: Record<string, unknown> }): Promise<Job> {
     const recurrence = recurrenceSchema.parse(input.recurrence);
-    const existing = this.db.select().from(jobs).where(eq(jobs.dedupeKey, input.dedupeKey)).get();
+    const existing = await this.db.select().from(jobs).where(eq(jobs.dedupeKey, input.dedupeKey)).then(first);
     const runAt = nextOccurrence(recurrence, this.clock.now(), this.tz);
     if (!existing) return this.schedule({ ...input, recurrence, runAt });
     const changed = JSON.stringify(existing.recurrence) !== JSON.stringify(recurrence);
     const revive = existing.status === 'failed' || existing.status === 'cancelled' || existing.status === 'done';
     if (!changed && !revive) return existing;
-    const updated = this.db
+    const updated = (await this.db
       .update(jobs)
       .set({
         recurrence,
@@ -100,17 +107,17 @@ export class Scheduler {
       })
       .where(eq(jobs.id, existing.id))
       .returning()
-      .get() as Job;
+      .then(first)) as Job;
     this.wake();
     return updated;
   }
 
   /** Creates the job for `dedupeKey`, or re-arms the existing one (even if done/cancelled) with new timing. */
-  reschedule(input: ScheduleInput & { dedupeKey: string }): Job {
-    const existing = this.db.select().from(jobs).where(eq(jobs.dedupeKey, input.dedupeKey)).get();
+  async reschedule(input: ScheduleInput & { dedupeKey: string }): Promise<Job> {
+    const existing = await this.db.select().from(jobs).where(eq(jobs.dedupeKey, input.dedupeKey)).then(first);
     if (!existing) return this.schedule(input);
     if (existing.status === 'running') throw new Error(`Job ${input.dedupeKey} is running`);
-    const updated = this.db
+    const updated = (await this.db
       .update(jobs)
       .set({
         runAt: input.runAt.toISOString(),
@@ -123,42 +130,36 @@ export class Scheduler {
       })
       .where(eq(jobs.id, existing.id))
       .returning()
-      .get() as Job;
+      .then(first)) as Job;
     this.wake();
     return updated;
   }
 
-  cancel(idOrKey: string): boolean {
-    const res = this.db
+  async cancel(idOrKey: string): Promise<boolean> {
+    const rows = await this.db
       .update(jobs)
       .set({ status: 'cancelled', updatedAt: this.clock.now().toISOString() })
-      .where(and(inArray(jobs.status, ['pending', 'failed']), eq(jobs.id, idOrKey)))
-      .run();
-    if (res.changes > 0) return true;
-    return (
-      this.db
-        .update(jobs)
-        .set({ status: 'cancelled', updatedAt: this.clock.now().toISOString() })
-        .where(and(inArray(jobs.status, ['pending', 'failed']), eq(jobs.dedupeKey, idOrKey)))
-        .run().changes > 0
-    );
+      .where(and(inArray(jobs.status, ['pending', 'failed']), or(eq(jobs.id, idOrKey), eq(jobs.dedupeKey, idOrKey))))
+      .returning({ id: jobs.id });
+    return rows.length > 0;
   }
 
-  get(idOrKey: string): Job | undefined {
-    return (
-      this.db.select().from(jobs).where(eq(jobs.id, idOrKey)).get() ??
-      this.db.select().from(jobs).where(eq(jobs.dedupeKey, idOrKey)).get()
-    );
+  async get(idOrKey: string): Promise<Job | undefined> {
+    return this.db
+      .select()
+      .from(jobs)
+      .where(or(eq(jobs.id, idOrKey), eq(jobs.dedupeKey, idOrKey)))
+      .then(first);
   }
 
-  /** Re-queues jobs interrupted by a crash, then starts the timer. */
+  async history(jobIdOrKey: string, limit = 20): Promise<JobRun[]> {
+    const job = await this.get(jobIdOrKey);
+    if (!job) return [];
+    return this.db.select().from(jobRuns).where(eq(jobRuns.jobId, job.id)).orderBy(desc(jobRuns.id)).limit(limit);
+  }
+
+  /** Starts the timer. Jobs interrupted by a crash are taken over once their lease expires. */
   start(): void {
-    const recovered = this.db
-      .update(jobs)
-      .set({ status: 'pending', updatedAt: this.clock.now().toISOString() })
-      .where(eq(jobs.status, 'running'))
-      .run().changes;
-    if (recovered > 0) this.logger.warn({ recovered }, 'Re-queued jobs interrupted by a previous stop');
     this.stopped = false;
     this.wake();
   }
@@ -166,6 +167,7 @@ export class Scheduler {
   async stop(): Promise<void> {
     this.stopped = true;
     clearTimeout(this.timer);
+    await this.waking;
     await this.ticking;
   }
 
@@ -179,72 +181,109 @@ export class Scheduler {
   }
 
   private async runDue(): Promise<void> {
-    const now = this.clock.now();
-    const due = this.db
+    const now = this.clock.now().toISOString();
+    const due = await this.db
       .select()
       .from(jobs)
-      .where(and(eq(jobs.status, 'pending'), lte(jobs.runAt, now.toISOString())))
-      .orderBy(asc(jobs.runAt))
-      .all();
+      .where(
+        or(
+          and(eq(jobs.status, 'pending'), lte(jobs.runAt, now)),
+          and(eq(jobs.status, 'running'), lt(jobs.leaseUntil, now)), // abandoned by a crashed process
+        ),
+      )
+      .orderBy(asc(jobs.runAt));
     for (const job of due) await this.runOne(job);
+    await this.pruneHistory();
   }
 
   private async runOne(job: Job): Promise<void> {
-    const claimed = this.db
+    const startedAt = this.clock.now();
+    // Atomic claim: succeeds only if the row is still exactly in the state we read.
+    const claimed = await this.db
       .update(jobs)
-      .set({ status: 'running', attempts: job.attempts + 1, updatedAt: this.clock.now().toISOString() })
-      .where(and(eq(jobs.id, job.id), eq(jobs.status, 'pending')))
+      .set({
+        status: 'running',
+        attempts: job.attempts + 1,
+        leaseUntil: new Date(startedAt.getTime() + LEASE_MS).toISOString(),
+        claimId: newId(),
+        updatedAt: startedAt.toISOString(),
+      })
+      // Compare-and-set on the row as read (status + previous claim): two runners cannot both win.
+      .where(and(eq(jobs.id, job.id), eq(jobs.status, job.status), job.claimId ? eq(jobs.claimId, job.claimId) : isNull(jobs.claimId)))
       .returning()
-      .get();
-    if (!claimed) return; // already taken
-    const handler = this.handlers.get(job.type);
-    const now = this.clock.now();
-    const scheduledFor = new Date(job.runAt);
+      .then(first);
+    if (!claimed) return; // taken by another runner
     const log = this.logger.child({ jobId: job.id, type: job.type });
+    if (job.status === 'running') log.warn('Taking over a job abandoned by a stopped process');
+    const handler = this.handlers.get(job.type);
+    const scheduledFor = new Date(job.runAt);
+    let error: string | null = null;
     try {
       if (!handler) throw new Error(`No handler registered for job type "${job.type}"`);
-      await handler({ job: claimed, payload: claimed.payload, scheduledFor, now, lateByMs: now.getTime() - scheduledFor.getTime() });
-      this.finish(claimed, null);
+      await handler({ job: claimed, payload: claimed.payload, scheduledFor, now: startedAt, lateByMs: startedAt.getTime() - scheduledFor.getTime() });
       log.debug('Job done');
     } catch (err) {
+      error = errorMessage(err);
       log.error({ err, attempt: claimed.attempts }, 'Job failed');
-      this.finish(claimed, errorMessage(err), !handler);
     }
+    await this.db.insert(jobRuns).values({
+      jobId: job.id,
+      type: job.type,
+      scheduledFor: job.runAt,
+      startedAt: startedAt.toISOString(),
+      finishedAt: this.clock.now().toISOString(),
+      attempt: claimed.attempts,
+      status: error ? 'error' : 'ok',
+      error,
+    });
+    await this.finish(claimed, error, !handler);
   }
 
-  private finish(job: Job, error: string | null, fatal = false): void {
+  private async finish(job: Job, error: string | null, fatal = false): Promise<void> {
     const now = this.clock.now();
-    const base = { updatedAt: now.toISOString(), lastRunAt: now.toISOString(), lastError: error };
+    const base = { updatedAt: now.toISOString(), lastRunAt: now.toISOString(), lastError: error, leaseUntil: null, claimId: null };
+    // Only the holder of the claim may conclude it (guards against a takeover after an expired lease).
+    const mine = and(eq(jobs.id, job.id), eq(jobs.status, 'running'), eq(jobs.claimId, job.claimId as string));
     if (error && !fatal && job.attempts < job.maxAttempts) {
       const runAt = new Date(now.getTime() + retryDelayMs(job.attempts)).toISOString();
-      this.db.update(jobs).set({ ...base, status: 'pending', runAt }).where(eq(jobs.id, job.id)).run();
+      await this.db.update(jobs).set({ ...base, status: 'pending', runAt }).where(mine);
       return;
     }
     if (job.recurrence) {
       // Next occurrence after *now*: missed occurrences are not replayed one by one.
       const runAt = nextOccurrence(job.recurrence, now, this.tz).toISOString();
-      this.db.update(jobs).set({ ...base, status: 'pending', runAt, attempts: 0 }).where(eq(jobs.id, job.id)).run();
+      await this.db.update(jobs).set({ ...base, status: 'pending', runAt, attempts: 0 }).where(mine);
       return;
     }
-    this.db.update(jobs).set({ ...base, status: error ? 'failed' : 'done' }).where(eq(jobs.id, job.id)).run();
+    await this.db.update(jobs).set({ ...base, status: error ? 'failed' : 'done' }).where(mine);
+  }
+
+  private async pruneHistory(): Promise<void> {
+    const now = this.clock.now().getTime();
+    if (now - this.lastPrune < 24 * 3_600_000) return;
+    this.lastPrune = now;
+    await this.db.delete(jobRuns).where(lt(jobRuns.startedAt, new Date(now - HISTORY_DAYS * 24 * 3_600_000).toISOString()));
   }
 
   private wake(): void {
     if (this.stopped || this.ticking) return;
-    clearTimeout(this.timer);
-    const next = this.db
-      .select({ runAt: jobs.runAt })
+    this.waking = detached(() => this.arm()).catch((err: unknown) => {
+      this.logger.error({ err }, 'Scheduler wake failed; retrying');
+      if (!this.stopped) this.timer = setTimeout(() => this.wake(), MAX_TIMER_MS);
+    });
+  }
+
+  private async arm(): Promise<void> {
+    const next = await this.db
+      .select({ runAt: jobs.runAt, status: jobs.status, leaseUntil: jobs.leaseUntil })
       .from(jobs)
-      .where(eq(jobs.status, 'pending'))
+      .where(inArray(jobs.status, ['pending', 'running']))
       .orderBy(asc(jobs.runAt))
-      .limit(1)
-      .get();
-    if (!next) {
-      this.timer = setTimeout(() => this.wake(), MAX_TIMER_MS);
-      return;
-    }
-    // Capped so a system clock change or an externally inserted job is picked up quickly.
-    const delay = Math.min(Math.max(new Date(next.runAt).getTime() - this.clock.now().getTime(), 0), MAX_TIMER_MS);
-    this.timer = setTimeout(() => void this.tick(), delay);
+      .then((rows) => rows.map((r) => (r.status === 'running' ? (r.leaseUntil ?? r.runAt) : r.runAt)).sort()[0]);
+    if (this.stopped || this.ticking) return;
+    clearTimeout(this.timer);
+    // Capped so a system clock change or a job inserted by another process is picked up quickly.
+    const delay = next ? Math.min(Math.max(new Date(next).getTime() - this.clock.now().getTime(), 0), MAX_TIMER_MS) : MAX_TIMER_MS;
+    this.timer = setTimeout(() => (next ? void this.tick() : this.wake()), delay);
   }
 }

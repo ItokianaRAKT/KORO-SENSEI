@@ -55,11 +55,11 @@ export class ResearchService {
     const summary = await this.summarize(query, results);
     const now = this.clock.now().toISOString();
     const row: ResearchRun = { id: newId(), query: query.trim(), provider: this.provider?.name ?? 'none', results, summary, createdAt: now, updatedAt: now };
-    this.db.insert(researchRuns).values(row).run();
+    await this.db.insert(researchRuns).values(row);
     return row;
   }
 
-  history(limit = 10): ResearchRun[] {
-    return this.db.select().from(researchRuns).orderBy(desc(researchRuns.createdAt)).limit(limit).all();
+  async history(limit = 10): Promise<ResearchRun[]> {
+    return this.db.select().from(researchRuns).orderBy(desc(researchRuns.createdAt)).limit(limit);
   }
 }

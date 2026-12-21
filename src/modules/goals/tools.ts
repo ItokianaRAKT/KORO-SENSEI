@@ -23,7 +23,7 @@ export function goalTools(goals: GoalService, tasks: TaskService, tz: TimeZone, 
         projectId: z.string().optional(),
       }),
       summary: (a) => `Créer l’objectif « ${a.title} »`,
-      run: (a) => ({ id: shortId(goals.create({ ...a, dueAt: due(a.due) ?? undefined }).id) }),
+      run: async (a) => ({ id: shortId((await goals.create({ ...a, dueAt: due(a.due) ?? undefined })).id) }),
     }),
     defineTool({
       name: 'goal_list',
@@ -32,9 +32,10 @@ export function goalTools(goals: GoalService, tasks: TaskService, tz: TimeZone, 
       defaultLevel: 'auto',
       schema: z.object({ statuses: z.array(z.enum(goalStatuses)).optional() }),
       summary: () => 'Lister les objectifs',
-      run: (a) =>
-        goals.list(a.statuses).map((g) => {
-          const p = tasks.goalProgress(g.id);
+      run: async (a) =>
+        Promise.all(
+          (await goals.list(a.statuses)).map(async (g) => {
+          const p = await tasks.goalProgress(g.id);
           return {
             id: shortId(g.id),
             title: g.title,
@@ -44,6 +45,7 @@ export function goalTools(goals: GoalService, tasks: TaskService, tz: TimeZone, 
             tasks: `${p.done}/${p.total}`,
           };
         }),
+        ),
     }),
     defineTool({
       name: 'goal_update',
@@ -59,7 +61,7 @@ export function goalTools(goals: GoalService, tasks: TaskService, tz: TimeZone, 
         due: z.string().nullable().optional(),
       }),
       summary: (a) => `Modifier l’objectif ${a.id}`,
-      run: (a) => ({ status: goals.update(a.id, { ...a, dueAt: due(a.due) }).status }),
+      run: async (a) => ({ status: (await goals.update(a.id, { ...a, dueAt: due(a.due) })).status }),
     }),
   ];
 }
