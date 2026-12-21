@@ -14,6 +14,7 @@ import { AuditService } from '../security/audit.js';
 import { ConfirmationService } from '../security/confirmations.js';
 import { ActionGate } from '../security/gate.js';
 import { PermissionService } from '../security/permissions.js';
+import { Scheduler } from '../runtime/jobs/scheduler.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -37,6 +38,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   const gate = new ActionGate(permissions, confirmations, audit);
   const tools = new ToolRegistry(permissions, gate, confirmations, audit, logger);
   const conversations = new ConversationStore(db, clock);
+  const scheduler = new Scheduler(db, clock, tz, logger);
   const personality = new PersonalitySource(config.PERSONALITY_PATH, logger);
   const orchestrator = new Orchestrator({
     llm: trackedLlm,
@@ -66,6 +68,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     conversations,
     personality,
     orchestrator,
+    scheduler,
   };
 }
 
