@@ -22,8 +22,16 @@ describe('HttpClient', () => {
     const err = await client(f).request({ url: 'https://api.test/x' }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(IntegrationError);
     expect((err as IntegrationError).kind).toBe('forbidden');
-    expect((err as Error).message).toBe('Notion : accès refusé (ressource non partagée avec Kuro ?) (restricted_resource)');
+    expect((err as Error).message).toBe('Notion : accès refusé (restricted_resource) — page non partagée avec l’intégration : dans Notion, menu … → Connexions → ajoute l’intégration');
     expect((err as Error).message).not.toContain('secret page title');
+  });
+
+  it('explains a Google 403 from its precise reason, not the generic status', async () => {
+    const body = (reason: string) => ({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'x', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason }] } });
+    const f = new FakeFetch().push({ status: 403, json: body('SERVICE_DISABLED') }, { status: 403, json: body('ACCESS_TOKEN_SCOPE_INSUFFICIENT') });
+    const msg = async () => ((await client(f).request({ url: 'https://api.test/x' }).catch((e: unknown) => e)) as Error).message;
+    expect(await msg()).toMatch(/\(SERVICE_DISABLED\) — l’API n’est pas activée/);
+    expect(await msg()).toMatch(/\(ACCESS_TOKEN_SCOPE_INSUFFICIENT\) — autorisation incomplète/);
   });
 
   it('gives up after the last attempt and on a too-long Retry-After', async () => {

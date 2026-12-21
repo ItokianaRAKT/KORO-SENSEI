@@ -92,8 +92,9 @@ function retryAfterMs(header: string | null): number | undefined {
 /** Short provider error code only (e.g. invalid_grant), never the whole body. */
 async function errorCode(res: Response): Promise<string | undefined> {
   try {
-    const j = (await res.json()) as { error?: string | { status?: string }; code?: string };
-    const code = typeof j.error === 'string' ? j.error : (j.error?.status ?? j.code);
+    const j = (await res.json()) as { error?: string | { status?: string; details?: { reason?: string }[] }; code?: string };
+    // Google puts the precise cause (SERVICE_DISABLED, ACCESS_TOKEN_SCOPE_INSUFFICIENT…) in ErrorInfo.reason.
+    const code = typeof j.error === 'string' ? j.error : (j.error?.details?.find((d) => d.reason)?.reason ?? j.error?.status ?? j.code);
     return code && /^[\w.-]{1,64}$/.test(code) ? code : undefined;
   } catch {
     return undefined;
