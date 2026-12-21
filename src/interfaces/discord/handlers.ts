@@ -4,8 +4,8 @@ import type { OutgoingMessage } from '../../runtime/notifications/notifier.js';
 import { isOwner } from '../../security/owner.js';
 import { commands } from './commands/index.js';
 import type { CommandOptions } from './commands/types.js';
-import { NOT_OWNER_REPLY } from './dm.js';
-import { parseConfirmId } from './format.js';
+import { DM_CHANNEL, NOT_OWNER_REPLY } from './dm.js';
+import { confirmationReply, parseConfirmId } from './format.js';
 
 function failure(err: unknown, services: Services, context: string): OutgoingMessage {
   if (err instanceof UserError) return { content: err.message };
@@ -39,7 +39,7 @@ export async function handleButton(customId: string, userId: string, services: S
   if (!parsed) return null;
   if (!isOwner(userId, services.config.DISCORD_OWNER_ID)) return { content: NOT_OWNER_REPLY };
   try {
-    return { content: await services.tools.executeConfirmed(parsed.id, parsed.approve) };
+    return { content: confirmationReply(await services.orchestrator.confirm(DM_CHANNEL, parsed.id, parsed.approve)) };
   } catch (err) {
     return failure(err, services, 'confirmation');
   }
