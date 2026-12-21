@@ -37,7 +37,7 @@ describe('ReminderService', () => {
     const k = await createTestKit('2026-12-25T05:00:00Z'); // Friday 08:00
     await k.reminders.create({ message: 'Stand-up', at: at(k, '2026-12-25', 9), repeat: 'weekdays' });
     for (let i = 0; i < 4 * 24; i++) await k.advance(H);
-    expect(contents(k)).toHaveLength(2); // Friday + Monday
+    expect(contents(k).filter((c) => c.includes('Stand-up'))).toHaveLength(2); // Friday + Monday (the Sunday weekly review is another message)
   });
 
   it('pause stops delivery; resume of an overdue one-shot fires immediately', async () => {
