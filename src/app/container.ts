@@ -48,6 +48,7 @@ import { DecisionService } from '../modules/decisions/service.js';
 import { decisionTools } from '../modules/decisions/tools.js';
 import { MonitoringService } from '../runtime/monitoring/service.js';
 import { RoutineService } from '../runtime/routines/service.js';
+import { DashboardService } from '../runtime/dashboard.js';
 import { ReviewService } from '../modules/reviews/service.js';
 import { GoogleCalendar } from '../integrations/google/calendar.js';
 import { GoogleTasks } from '../integrations/google/tasks.js';
@@ -179,6 +180,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
   await routines.install();
   const reviews = new ReviewService(db, clock, tz, trackedLlm, logger, { tasks, habits, goals, projects }, notifications, scheduler, autonomy);
   await reviews.install(scheduler);
+  const dashboard = new DashboardService({ db, clock, tz, tasks, habits, reminders, calendar, goals, projects, usage, autonomy, notifications, google, notion });
 
   return {
     config,
@@ -223,6 +225,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     monitoring,
     routines,
     reviews,
+    dashboard,
   };
 }
 
