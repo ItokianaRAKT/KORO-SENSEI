@@ -38,6 +38,9 @@ import { LearningService } from '../modules/learning/service.js';
 import { learningTools } from '../modules/learning/tools.js';
 import { ChallengeService } from '../modules/challenges/service.js';
 import { challengeTools } from '../modules/challenges/tools.js';
+import { ResearchService } from '../modules/research/service.js';
+import { researchTools } from '../modules/research/tools.js';
+import type { SearchProvider } from '../research/types.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -46,10 +49,11 @@ export interface ContainerDeps {
   logger: Logger;
   llm: LLM;
   embedder?: Embedder;
+  search?: SearchProvider;
 }
 
 /** Composition root: builds every service once. Interfaces only call these services. */
-export function createServices({ config, db, clock, logger, llm, embedder }: ContainerDeps) {
+export function createServices({ config, db, clock, logger, llm, embedder, search }: ContainerDeps) {
   const tz = new TimeZone(config.TIMEZONE);
   const settings = new SettingsService(db, clock);
   const usage = new AiUsage(db, clock, tz, config.AI_DAILY_TOKEN_BUDGET);
@@ -103,6 +107,8 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   tools.register(...learningTools(learning));
   const challenges = new ChallengeService(db, clock, trackedLlm, learning);
   tools.register(...challengeTools(challenges));
+  const research = new ResearchService(db, clock, trackedLlm, search);
+  tools.register(...researchTools(research));
 
   return {
     config,
@@ -135,6 +141,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     planning,
     learning,
     challenges,
+    research,
   };
 }
 

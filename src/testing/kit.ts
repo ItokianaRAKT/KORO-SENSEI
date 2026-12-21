@@ -8,6 +8,7 @@ import { silentLogger } from '../core/logger.js';
 import { FakeEmbedder, FakeLLM } from './ai.js';
 import { createTestDb } from './db.js';
 import { FakeNotifier } from './notifier.js';
+import { FakeSearch } from './search.js';
 
 export const OWNER_ID = 'owner-1';
 
@@ -26,6 +27,7 @@ export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string
   const clock = new FakeClock(start);
   const fakeLlm = new FakeLLM();
   const fakeEmbedder = new FakeEmbedder();
+  const fakeSearch = new FakeSearch();
   const services = createServices({
     config,
     db,
@@ -33,6 +35,7 @@ export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string
     logger: silentLogger,
     llm: fakeLlm,
     embedder: fakeEmbedder,
+    search: fakeSearch,
   });
   // Scripted LLM tests must opt in: extraction would consume scripted steps.
   services.memory.setAutoExtract(false);
@@ -44,7 +47,7 @@ export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string
     await services.scheduler.tick();
     await services.notifications.flush();
   };
-  return { ...services, clock, ai: fakeLlm, fakeEmbedder, notifier, advance, store: services.conversations };
+  return { ...services, clock, ai: fakeLlm, fakeEmbedder, fakeSearch, notifier, advance, store: services.conversations };
 }
 
 export type TestKit = ReturnType<typeof createTestKit>;

@@ -120,6 +120,13 @@
       "when": 1797840667767,
       "tag": "0016_challenges",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797840871520,
+      "tag": "0017_research",
+      "breakpoints": true
     }
   ]
 }

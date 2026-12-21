@@ -4,6 +4,7 @@ import { loadConfig, requireKeys } from '../core/config.js';
 import { createLogger } from '../core/logger.js';
 import { openDatabase } from '../db/client.js';
 import { startDiscord } from '../interfaces/discord/client.js';
+import { createSearchProvider } from '../research/index.js';
 import { createServices } from './container.js';
 
 const config = loadConfig();
@@ -13,7 +14,9 @@ requireKeys(config, ['DISCORD_TOKEN', 'DISCORD_OWNER_ID', 'GEMINI_API_KEY'], 'Ku
 const db = openDatabase(config.DATABASE_PATH);
 const { llm, embedder } = createProviders(config);
 if (!llm) throw new Error('GEMINI_API_KEY is required');
-const services = createServices({ config, db, clock: systemClock, logger, llm, embedder });
+const search = createSearchProvider(config);
+if (!search) logger.warn('Web search disabled: set SEARCH_PROVIDER=tavily and TAVILY_API_KEY to enable research and watch topics');
+const services = createServices({ config, db, clock: systemClock, logger, llm, embedder, search });
 services.personality.get(); // logs a clear warning at startup when personality.txt is missing
 
 const discord = await startDiscord(services, config.DISCORD_TOKEN as string, config.DISCORD_OWNER_ID as string);
