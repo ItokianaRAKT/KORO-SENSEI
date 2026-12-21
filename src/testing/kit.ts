@@ -1,38 +1,39 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConversationStore } from '../ai/conversation.js';
-import { Orchestrator } from '../ai/orchestrator.js';
-import { PersonalitySource } from '../ai/personality.js';
-import { ToolRegistry } from '../ai/tools.js';
+import { createServices } from '../app/container.js';
 import { FakeClock } from '../core/clock.js';
+import { loadConfig } from '../core/config.js';
 import { silentLogger } from '../core/logger.js';
-import { SettingsService } from '../core/settings.js';
-import { TimeZone } from '../core/time.js';
-import { AuditService } from '../security/audit.js';
-import { ConfirmationService } from '../security/confirmations.js';
-import { ActionGate } from '../security/gate.js';
-import { PermissionService } from '../security/permissions.js';
-import { FakeLLM } from './ai.js';
+import { FakeEmbedder, FakeLLM } from './ai.js';
 import { createTestDb } from './db.js';
 
-/** Wires the shared core on an in-memory database. 2026-12-21 08:00 local by default. */
-export function createTestKit(start = '2026-12-21T05:00:00Z') {
-  const db = createTestDb();
+export const OWNER_ID = 'owner-1';
+
+/**
+ * Real composition root on an in-memory database, with fake AI and clock.
+ * Starts at 2026-12-21 08:00 local (Indian/Antananarivo) by default.
+ */
+export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string, string> = {}) {
+  const config = loadConfig({
+    DISCORD_OWNER_ID: OWNER_ID,
+    TIMEZONE: 'Indian/Antananarivo',
+    AI_DAILY_TOKEN_BUDGET: '0',
+    PERSONALITY_PATH: join(mkdtempSync(join(tmpdir(), 'kuro-')), 'personality.txt'),
+    ...env,
+  });
   const clock = new FakeClock(start);
-  const tz = new TimeZone('Indian/Antananarivo');
-  const logger = silentLogger;
-  const settings = new SettingsService(db, clock);
-  const permissions = new PermissionService(db, clock);
-  const audit = new AuditService(db, clock);
-  const confirmations = new ConfirmationService(db, clock);
-  const gate = new ActionGate(permissions, confirmations, audit);
-  const tools = new ToolRegistry(permissions, gate, confirmations, audit, logger);
-  const store = new ConversationStore(db, clock);
-  const personality = new PersonalitySource(join(mkdtempSync(join(tmpdir(), 'kuro-')), 'personality.txt'), logger);
-  const llm = new FakeLLM();
-  const orchestrator = new Orchestrator({ llm, tools, store, personality, clock, tz, logger });
-  return { db, clock, tz, logger, settings, permissions, audit, confirmations, gate, tools, store, personality, llm, orchestrator };
+  const fakeLlm = new FakeLLM();
+  const fakeEmbedder = new FakeEmbedder();
+  const services = createServices({
+    config,
+    db: createTestDb(),
+    clock,
+    logger: silentLogger,
+    llm: fakeLlm,
+    embedder: fakeEmbedder,
+  });
+  return { ...services, clock, ai: fakeLlm, fakeEmbedder, store: services.conversations };
 }
 
 export type TestKit = ReturnType<typeof createTestKit>;
