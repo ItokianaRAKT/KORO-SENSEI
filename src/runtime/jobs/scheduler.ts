@@ -92,7 +92,8 @@ export class Scheduler {
     const existing = await this.db.select().from(jobs).where(eq(jobs.dedupeKey, input.dedupeKey)).then(first);
     const runAt = nextOccurrence(recurrence, this.clock.now(), this.tz);
     if (!existing) return this.schedule({ ...input, recurrence, runAt });
-    const changed = JSON.stringify(existing.recurrence) !== JSON.stringify(recurrence);
+    // jsonb does not keep key order: compare canonical forms, or every restart would look like a change and skip catch-up.
+    const changed = canonical(existing.recurrence) !== canonical(recurrence);
     const revive = existing.status === 'failed' || existing.status === 'cancelled' || existing.status === 'done';
     if (!changed && !revive) return existing;
     const updated = (await this.db
@@ -286,4 +287,11 @@ export class Scheduler {
     const delay = next ? Math.min(Math.max(new Date(next).getTime() - this.clock.now().getTime(), 0), MAX_TIMER_MS) : MAX_TIMER_MS;
     this.timer = setTimeout(() => (next ? void this.tick() : this.wake()), delay);
   }
+}
+
+/** JSON with sorted keys, for order-insensitive comparison. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_k, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v,
+  );
 }

@@ -85,6 +85,17 @@ describe('Scheduler', () => {
     expect(local(new Date((await s.get(job.id))!.runAt))).toBe('2026-12-25 07:00');
   });
 
+  it('a restart after downtime still catches up: re-declaring the same recurrence keeps the missed run', async () => {
+    const first = await setup();
+    const rec = { kind: 'hourly', fromHour: 7, toHour: 23, minute: 0 } as const;
+    await first.s.ensureRecurring({ type: 'probe', dedupeKey: 'cycle', recurrence: rec });
+    // The process stops; a new one starts at 12:30 on the same database and declares its jobs again (jsonb reorders keys).
+    const later = await setup('2026-12-21T09:30:00Z', first.db);
+    await later.s.ensureRecurring({ type: 'probe', dedupeKey: 'cycle', recurrence: rec });
+    await later.s.tick();
+    expect(later.runs.map((r) => [r.at, r.late])).toEqual([['2026-12-21 12:30', 5.5 * 3_600_000]]);
+  });
+
   it('a job interrupted by a crash is taken over once its lease expires, by a new process on the same database', async () => {
     const { db, clock } = await setup();
     const crashed = new Scheduler(db, clock, tz, silentLogger);
