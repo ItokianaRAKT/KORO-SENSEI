@@ -28,6 +28,8 @@ import { GoalService } from '../modules/goals/service.js';
 import { goalTools } from '../modules/goals/tools.js';
 import { TaskService } from '../modules/tasks/service.js';
 import { taskTools } from '../modules/tasks/tools.js';
+import { HabitService } from '../modules/habits/service.js';
+import { habitTools } from '../modules/habits/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -83,6 +85,8 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   const goals = new GoalService(db, clock, projects);
   const tasks = new TaskService(db, clock, projects, goals);
   tools.register(...goalTools(goals, tasks, tz, clock), ...taskTools(tasks, tz, clock));
+  const habits = new HabitService(db, clock, tz);
+  tools.register(...habitTools(habits));
 
   return {
     config,
@@ -110,6 +114,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     projects,
     goals,
     tasks,
+    habits,
   };
 }
 
