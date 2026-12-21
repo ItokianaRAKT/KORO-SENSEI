@@ -18,6 +18,8 @@ import { Scheduler } from '../runtime/jobs/scheduler.js';
 import { NotificationService } from '../runtime/notifications/service.js';
 import { ReminderService } from '../modules/reminders/service.js';
 import { reminderTools } from '../modules/reminders/tools.js';
+import { MemoryService } from '../modules/memory/service.js';
+import { memoryTools } from '../modules/memory/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -58,6 +60,13 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     logger,
   });
 
+  const memory = new MemoryService(db, clock, settings, trackedLlm, trackedEmbedder, logger);
+  tools.register(...memoryTools(memory));
+  orchestrator.addContextProvider((text) => memory.contextFor(text));
+  orchestrator.addTurnListener((text, conversationId) => memory.extractFrom(text, conversationId));
+  scheduler.register('memory.reindex', async () => void (await memory.reindex()));
+  scheduler.ensureRecurring({ type: 'memory.reindex', dedupeKey: 'memory.reindex', recurrence: { kind: 'daily', hour: 3, minute: 0 } });
+
   return {
     config,
     db,
@@ -79,6 +88,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     scheduler,
     notifications,
     reminders,
+    memory,
   };
 }
 
