@@ -17,8 +17,8 @@ export function reminderTools(reminders: ReminderService, tz: TimeZone) {
         repeat: z.enum(repeatOptions).default('none').describe('none, daily, weekdays (lun-ven) ou weekly'),
       }),
       summary: (a) => `Créer le rappel « ${a.message} » (${a.at}, ${a.repeat})`,
-      run: (a) => {
-        const r = reminders.create({ message: a.message, at: tz.parse(a.at), repeat: a.repeat });
+      run: async (a) => {
+        const r = await reminders.create({ message: a.message, at: tz.parse(a.at), repeat: a.repeat });
         return { id: shortId(r.id), at: tz.format(new Date(r.firstAt)), recurring: r.recurrence !== null };
       },
     }),
@@ -29,8 +29,8 @@ export function reminderTools(reminders: ReminderService, tz: TimeZone) {
       defaultLevel: 'auto',
       schema: z.object({}),
       summary: () => 'Lister les rappels',
-      run: () =>
-        reminders.list().map((r) => ({
+      run: async () =>
+        (await reminders.list()).map((r) => ({
           id: shortId(r.id),
           message: r.message,
           status: r.status,
@@ -45,7 +45,7 @@ export function reminderTools(reminders: ReminderService, tz: TimeZone) {
       defaultLevel: 'confirm',
       schema: z.object({ id: z.string() }),
       summary: (a) => `Supprimer le rappel ${a.id}`,
-      run: (a) => ({ deleted: reminders.delete(a.id).message }),
+      run: async (a) => ({ deleted: (await reminders.delete(a.id)).message }),
     }),
   ];
 }

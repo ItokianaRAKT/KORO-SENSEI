@@ -28,17 +28,17 @@ export const watchCommand: SlashCommand = {
     const sub = o.getSubcommand(false);
     const id = o.getString('id') ?? '';
     if (sub === 'ajouter') {
-      const t = s.watch.create({ query: o.getString('sujet') ?? '', frequency: o.getString('frequence') as WatchFrequency, hour: o.getInteger('heure') ?? undefined });
+      const t = await s.watch.create({ query: o.getString('sujet') ?? '', frequency: o.getString('frequence') as WatchFrequency, hour: o.getInteger('heure') ?? undefined });
       return `📡 Veille \`${shortId(t.id)}\` créée : « ${t.query} », ${t.frequency === 'daily' ? 'chaque jour' : 'chaque lundi'} à ${t.hour}h.`;
     }
     if (sub === 'lancer') {
       const n = await s.watch.run(id, `manual:${s.clock.now().toISOString()}`);
       return n ? `${n} nouveauté(s) : le résumé arrive en notification.` : 'Rien de nouveau.';
     }
-    if (sub === 'pause') return `⏸️ Veille suspendue : ${s.watch.setActive(id, false).query}`;
-    if (sub === 'reprendre') return `▶️ Veille reprise : ${s.watch.setActive(id, true).query}`;
-    if (sub === 'supprimer') return `🗑️ Veille supprimée : ${s.watch.delete(id).query}`;
-    const list = s.watch.list();
+    if (sub === 'pause') return `⏸️ Veille suspendue : ${(await s.watch.setActive(id, false)).query}`;
+    if (sub === 'reprendre') return `▶️ Veille reprise : ${(await s.watch.setActive(id, true)).query}`;
+    if (sub === 'supprimer') return `🗑️ Veille supprimée : ${(await s.watch.delete(id)).query}`;
+    const list = await s.watch.list();
     return list.length
       ? list
           .map(

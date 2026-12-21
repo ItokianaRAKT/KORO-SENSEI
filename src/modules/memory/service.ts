@@ -53,12 +53,12 @@ export class MemoryService {
     private readonly logger: Logger,
   ) {}
 
-  active(): Memory[] {
-    return this.db.select().from(memories).where(and(isNull(memories.deletedAt), isNull(memories.supersededBy))).all();
+  async active(): Promise<Memory[]> {
+    return this.db.select().from(memories).where(and(isNull(memories.deletedAt), isNull(memories.supersededBy)));
   }
 
-  list(kind?: MemoryKind): Memory[] {
-    return this.active()
+  async list(kind?: MemoryKind): Promise<Memory[]> {
+    return (await this.active())
       .filter((m) => !kind || m.kind === kind)
       .sort((a, b) => b.importance - a.importance || b.createdAt.localeCompare(a.createdAt));
   }
@@ -78,9 +78,9 @@ export class MemoryService {
     const content = input.content.trim();
     if (!content) throw new UserError('Souvenir vide.');
     const vector = await tryEmbed(this.embedder, content, 'document', this.logger);
-    const dup = this.findDuplicate(content, vector);
+    const dup = await this.findDuplicate(content, vector);
     if (dup && dup.id !== input.replaces) {
-      if (input.importance > dup.importance) this.update(dup.id, { importance: input.importance });
+      if (input.importance > dup.importance) await this.update(dup.id, { importance: input.importance });
       return { memory: { ...dup, importance: Math.max(dup.importance, input.importance) }, duplicate: true };
     }
     const now = this.clock.now().toISOString();
@@ -98,24 +98,24 @@ export class MemoryService {
       createdAt: now,
       updatedAt: now,
     };
-    this.db.transaction(() => {
-      this.db.insert(memories).values(row).run();
+    await this.db.transaction(async () => {
+      await this.db.insert(memories).values(row);
       if (input.replaces) {
-        const old = pickByPrefix(this.active(), input.replaces, 'Souvenir');
-        this.update(old.id, { supersededBy: row.id });
+        const old = pickByPrefix(await this.active(), input.replaces, 'Souvenir');
+        await this.update(old.id, { supersededBy: row.id });
       }
     });
     return { memory: row, duplicate: false };
   }
 
-  forget(idPrefix: string): Memory {
-    const m = pickByPrefix(this.active(), idPrefix, 'Souvenir');
-    this.update(m.id, { deletedAt: this.clock.now().toISOString() });
+  async forget(idPrefix: string): Promise<Memory> {
+    const m = pickByPrefix(await this.active(), idPrefix, 'Souvenir');
+    await this.update(m.id, { deletedAt: this.clock.now().toISOString() });
     return m;
   }
 
   async search(query: string, limit = 8): Promise<Scored[]> {
-    const rows = this.active();
+    const rows = await this.active();
     const vector = await tryEmbed(this.embedder, query, 'query', this.logger);
     if (vector && this.embedder) {
       const ranked = rankBySimilarity(vector, this.embedder.model, rows);
@@ -130,7 +130,7 @@ export class MemoryService {
 
   /** Conversation context: essential facts plus memories relevant to the message. */
   async contextFor(userText: string): Promise<string | undefined> {
-    const essentials = this.active().filter((m) => m.importance >= 5);
+    const essentials = (await this.active()).filter((m) => m.importance >= 5);
     const relevant = (await this.search(userText, 6)).filter((m) => m.score >= CONTEXT_SIMILARITY);
     const seen = new Set<string>();
     const lines = [...essentials, ...relevant]
@@ -139,17 +139,17 @@ export class MemoryService {
     return lines.length ? `## Ce que tu sais du propriétaire\n${lines.join('\n')}` : undefined;
   }
 
-  isAutoExtractEnabled(): boolean {
+  async isAutoExtractEnabled(): Promise<boolean> {
     return this.settings.get(AUTO_KEY, true);
   }
 
-  setAutoExtract(enabled: boolean): void {
-    this.settings.set(AUTO_KEY, enabled);
+  async setAutoExtract(enabled: boolean): Promise<void> {
+    await this.settings.set(AUTO_KEY, enabled);
   }
 
   /** After a conversation turn: extract durable facts from the owner's message (filtered). */
   async extractFrom(userText: string, conversationId?: string): Promise<Memory[]> {
-    if (!this.isAutoExtractEnabled() || userText.trim().length < 20) return [];
+    if (!(await this.isAutoExtractEnabled()) || userText.trim().length < 20) return [];
     const related = await this.search(userText, 5);
     const listing = related.map((m) => `- id ${shortId(m.id)} : ${m.content}`).join('\n') || '(aucun)';
     const res = await this.llm.complete({
@@ -184,19 +184,18 @@ export class MemoryService {
   /** Embeds memories missing a vector for the current model (after an outage or a model change). */
   async reindex(): Promise<number> {
     if (!this.embedder) return 0;
-    const missing = this.active().filter((m) => m.embeddingModel !== this.embedder?.model);
+    const missing = (await this.active()).filter((m) => m.embeddingModel !== this.embedder?.model);
     for (let i = 0; i < missing.length; i += 50) {
       const batch = missing.slice(i, i + 50);
       const vectors = await this.embedder.embed(batch.map((m) => m.content), 'document');
-      batch.forEach((m, n) =>
-        this.update(m.id, { embedding: toBlob(vectors[n] as Float32Array), embeddingModel: this.embedder?.model ?? null }),
-      );
+      for (const [n, m] of batch.entries())
+        await this.update(m.id, { embedding: toBlob(vectors[n] as Float32Array), embeddingModel: this.embedder?.model ?? null });
     }
     return missing.length;
   }
 
-  private findDuplicate(content: string, vector: Float32Array | undefined): Memory | undefined {
-    const rows = this.active();
+  private async findDuplicate(content: string, vector: Float32Array | undefined): Promise<Memory | undefined> {
+    const rows = await this.active();
     const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').replace(/[.!]+$/, '').trim();
     const exact = rows.find((m) => norm(m.content) === norm(content));
     if (exact || !vector || !this.embedder) return exact;
@@ -204,11 +203,10 @@ export class MemoryService {
     return best && best.score >= DUPLICATE_SIMILARITY ? best : undefined;
   }
 
-  private update(id: string, set: Partial<Memory>): void {
-    this.db
+  private async update(id: string, set: Partial<Memory>): Promise<void> {
+    await this.db
       .update(memories)
       .set({ ...set, updatedAt: this.clock.now().toISOString() })
-      .where(eq(memories.id, id))
-      .run();
+      .where(eq(memories.id, id));
   }
 }

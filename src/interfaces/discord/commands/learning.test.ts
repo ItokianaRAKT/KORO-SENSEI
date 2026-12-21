@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/apprentissage', () => {
   it('creates a path, shows a step, quizzes and evaluates', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('apprentissage', OWNER_ID, fakeOptions(sub, v), k)).content;
     k.ai.push(
       JSON.stringify({ modules: [{ title: 'Bases', steps: [{ title: 'Variables', content: 'let, const et portée.' }] }, { title: 'Fonctions', steps: [{ title: 'Fléchées', content: 'Syntaxe et this lexical.' }] }] }),

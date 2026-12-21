@@ -18,22 +18,24 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts",
-    "register-commands": "tsx scripts/register-commands.ts"
+    "register-commands": "tsx scripts/register-commands.ts",
+    "test:pg": "vitest run src/db/postgres.test.ts"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@google/genai": "^3.12.0",
-    "better-sqlite3": "^13.2.0",
     "discord.js": "^14.28.1",
     "drizzle-orm": "^0.45.4",
     "luxon": "^3.7.2",
+    "pg": "^8.23.1",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/luxon": "^3.7.6",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10.17.0",
     "tsx": "^4.23.16",

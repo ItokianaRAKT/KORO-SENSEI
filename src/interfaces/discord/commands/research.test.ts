@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/recherche', () => {
   it('answers with a sourced summary and keeps history', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('recherche', OWNER_ID, fakeOptions(sub, v), k)).content;
     k.fakeSearch.push([{ title: 'MDN', url: 'https://developer.mozilla.org', content: 'fetch est natif.' }]);
     k.ai.push('fetch est natif dans Node [1].');

@@ -15,7 +15,7 @@ export function learningTools(learning: LearningService) {
       summary: (a) => `Créer un parcours « ${a.subject} »`,
       run: async (a) => {
         const p = await learning.createPath(a);
-        return { id: shortId(p.id), steps: learning.steps(p.id).map((s) => `${s.modulePosition}.${s.position} ${s.title}`) };
+        return { id: shortId(p.id), steps: (await learning.steps(p.id)).map((s) => `${s.modulePosition}.${s.position} ${s.title}`) };
       },
     }),
     defineTool({
@@ -25,12 +25,14 @@ export function learningTools(learning: LearningService) {
       defaultLevel: 'auto',
       schema: z.object({}),
       summary: () => 'Lire les parcours',
-      run: () => ({
-        paths: learning.list().map((p) => {
-          const step = learning.current(p.id).step;
-          return { id: shortId(p.id), subject: p.subject, status: p.status, progress: `${p.done}/${p.total}`, current: step ? { title: step.title, content: step.content } : null };
-        }),
-        dueReviews: learning.dueReviews().map((g) => ({ gapId: shortId(g.id), path: shortId(g.pathId), topic: g.topic })),
+      run: async () => ({
+        paths: await Promise.all(
+          (await learning.list()).map(async (p) => {
+            const step = (await learning.current(p.id)).step;
+            return { id: shortId(p.id), subject: p.subject, status: p.status, progress: `${p.done}/${p.total}`, current: step ? { title: step.title, content: step.content } : null };
+          }),
+        ),
+        dueReviews: (await learning.dueReviews()).map((g) => ({ gapId: shortId(g.id), path: shortId(g.pathId), topic: g.topic })),
       }),
     }),
     defineTool({
@@ -40,9 +42,9 @@ export function learningTools(learning: LearningService) {
       defaultLevel: 'auto',
       schema: z.object({ pathId: z.string() }),
       summary: (a) => `Valider l’étape en cours du parcours ${a.pathId}`,
-      run: (a) => {
-        const r = learning.completeCurrent(a.pathId);
-        return { done: r.step.title, pathDone: r.pathDone, next: learning.current(a.pathId).step?.title ?? null };
+      run: async (a) => {
+        const r = await learning.completeCurrent(a.pathId);
+        return { done: r.step.title, pathDone: r.pathDone, next: (await learning.current(a.pathId)).step?.title ?? null };
       },
     }),
     defineTool({

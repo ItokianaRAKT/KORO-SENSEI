@@ -8,8 +8,8 @@ import { MISSING_PERSONALITY_WARNING, PersonalitySource } from './personality.js
 import { AiError } from './provider/types.js';
 import { defineTool } from './tools.js';
 
-function kitWithNotes() {
-  const kit = createTestKit();
+async function kitWithNotes() {
+  const kit = await createTestKit();
   const notes: string[] = [];
   kit.tools.register(
     defineTool({
@@ -42,7 +42,7 @@ function kitWithNotes() {
 
 describe('Orchestrator', () => {
   it('runs a tool-calling loop and persists the conversation', async () => {
-    const k = kitWithNotes();
+    const k = await kitWithNotes();
     k.ai.push({ toolCalls: [{ name: 'note_add', args: { text: 'acheter du riz' } }] }, 'Note ajoutée.');
     const r = await k.orchestrator.handle('dm', 'note: acheter du riz');
     expect(r.reply).toBe('Note ajoutée.');
@@ -58,7 +58,7 @@ describe('Orchestrator', () => {
   });
 
   it('returns tool errors and invalid arguments to the model instead of crashing', async () => {
-    const k = kitWithNotes();
+    const k = await kitWithNotes();
     k.ai.push(
       { toolCalls: [{ name: 'note_add', args: { text: 'boom' } }, { name: 'note_add', args: {} }, { name: 'nope', args: {} }] },
       'ok',
@@ -71,7 +71,7 @@ describe('Orchestrator', () => {
   });
 
   it('defers confirm-level tools and executes them once approved', async () => {
-    const k = kitWithNotes();
+    const k = await kitWithNotes();
     k.notes.push('a');
     k.ai.push({ toolCalls: [{ name: 'note_wipe', args: {} }] }, 'Je dois avoir ta confirmation.');
     const r = await k.orchestrator.handle('dm', 'efface tout');
@@ -84,8 +84,8 @@ describe('Orchestrator', () => {
   });
 
   it('never executes propose-level tools', async () => {
-    const k = kitWithNotes();
-    k.permissions.set('note.add', 'propose');
+    const k = await kitWithNotes();
+    await k.permissions.set('note.add', 'propose');
     k.ai.push({ toolCalls: [{ name: 'note_add', args: { text: 'x' } }] }, 'Je te propose…');
     await k.orchestrator.handle('dm', 'x');
     expect(k.notes).toEqual([]);
@@ -93,14 +93,14 @@ describe('Orchestrator', () => {
   });
 
   it('stops runaway tool loops', async () => {
-    const k = kitWithNotes();
+    const k = await kitWithNotes();
     for (let i = 0; i < 8; i++) k.ai.push({ toolCalls: [{ name: 'note_add', args: { text: `${i}` } }] });
     const r = await k.orchestrator.handle('dm', 'x');
     expect(r.reply).toMatch(/interrompu/);
   });
 
   it('turns AI errors into readable replies', async () => {
-    const k = kitWithNotes();
+    const k = await kitWithNotes();
     k.ai.push(() => {
       throw new AiError('quota', 'rate_limit');
     });
@@ -108,16 +108,16 @@ describe('Orchestrator', () => {
   });
 
   it('reset starts an empty context', async () => {
-    const k = kitWithNotes();
+    const k = await kitWithNotes();
     k.ai.push('a', 'b');
     await k.orchestrator.handle('dm', 'un');
-    k.store.reset('dm');
+    await k.store.reset('dm');
     await k.orchestrator.handle('dm', 'deux');
     expect(k.ai.requests[1]!.messages).toEqual([{ role: 'user', content: 'deux' }]);
   });
 
   it('includes context providers and the personality only when provided', async () => {
-    const k = kitWithNotes();
+    const k = await kitWithNotes();
     k.orchestrator.addContextProvider(async (t) => `Contexte pour ${t}`);
     const p1 = await k.orchestrator.systemPrompt('riz');
     expect(p1).toContain('Contexte pour riz');
@@ -127,10 +127,10 @@ describe('Orchestrator', () => {
 });
 
 describe('PersonalitySource', () => {
-  it('warns once when missing and loads the file when present', () => {
+  it('warns once when missing and loads the file when present', async () => {
     const warnings: string[] = [];
     const logger = { ...silentLogger, warn: (_o: unknown, msg: string) => warnings.push(msg) } as unknown as typeof silentLogger;
-    const k = createTestKit();
+    const k = await createTestKit();
     const path = k.config.PERSONALITY_PATH;
     const p = new PersonalitySource(path, logger);
     expect(p.get()).toBeUndefined();

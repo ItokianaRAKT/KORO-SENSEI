@@ -25,28 +25,28 @@ export const commitmentsCommand: SlashCommand = {
         o.setName('echeance').setDescription('Nouvelle échéance').setRequired(true),
       ),
     ),
-  run(o, s) {
+  async run(o, s) {
     const sub = o.getSubcommand(false);
     const id = o.getString('id') ?? '';
     const due = o.getString('echeance');
     const dueAt = due ? s.tz.parseDue(due, s.clock.now()) : undefined;
     if (sub === 'ajouter') {
-      const c = s.commitments.create({
+      const c = await s.commitments.create({
         description: o.getString('description') ?? '',
         dueAt,
         counterpart: o.getString('envers') ?? undefined,
         context: o.getString('contexte') ?? undefined,
       });
-      const reminders = s.reminders.forTarget('commitment', c.id).length;
+      const reminders = (await s.reminders.forTarget('commitment', c.id)).length;
       return `🤝 Engagement \`${shortId(c.id)}\` enregistré${dueAt ? ` pour le ${s.tz.format(dueAt)}` : ''} (${reminders} rappel(s)).`;
     }
-    if (sub === 'tenu') return `✅ Engagement tenu : ${s.commitments.setStatus(id, 'done').description}`;
-    if (sub === 'annuler') return `✖️ Engagement annulé : ${s.commitments.setStatus(id, 'cancelled').description}`;
+    if (sub === 'tenu') return `✅ Engagement tenu : ${(await s.commitments.setStatus(id, 'done')).description}`;
+    if (sub === 'annuler') return `✖️ Engagement annulé : ${(await s.commitments.setStatus(id, 'cancelled')).description}`;
     if (sub === 'reporter') {
-      const c = s.commitments.reschedule(id, dueAt ?? null);
+      const c = await s.commitments.reschedule(id, dueAt ?? null);
       return `📅 Nouvelle échéance pour « ${c.description} » : ${c.dueAt ? s.tz.format(new Date(c.dueAt)) : 'aucune'}.`;
     }
-    const list = s.commitments.list();
+    const list = await s.commitments.list();
     if (list.length === 0) return 'Aucun engagement ouvert.';
     return list
       .map(

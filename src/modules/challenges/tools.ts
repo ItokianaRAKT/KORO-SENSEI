@@ -32,7 +32,7 @@ export function challengeTools(challenges: ChallengeService) {
       defaultLevel: 'auto',
       schema: z.object({}),
       summary: () => 'Lister les défis',
-      run: () => ({ open: challenges.list().map(view), stats: challenges.stats() }),
+      run: async () => ({ open: (await challenges.list()).map(view), stats: await challenges.stats() }),
     }),
     defineTool({
       name: 'challenge_update',
@@ -41,7 +41,7 @@ export function challengeTools(challenges: ChallengeService) {
       defaultLevel: 'auto',
       schema: z.object({ id: z.string(), action: z.enum(['accept', 'skip']) }),
       summary: (a) => `${a.action === 'accept' ? 'Accepter' : 'Passer'} le défi ${a.id}`,
-      run: (a) => view(a.action === 'accept' ? challenges.accept(a.id) : challenges.skip(a.id)),
+      run: async (a) => view(a.action === 'accept' ? await challenges.accept(a.id) : await challenges.skip(a.id)),
     }),
     defineTool({
       name: 'challenge_submit',

@@ -1,43 +1,32 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import Database from 'better-sqlite3';
-import type { Db } from './client.js';
+import { promisify } from 'node:util';
 
-/** Online, consistent backup (SQLite backup API). Keeps the `keep` most recent files. */
-export async function backupDatabase(db: Db, dir: string, now: Date, keep = 14): Promise<string> {
+const run = promisify(execFile);
+const isPostgresUrl = (url: string) => /^postgres(ql)?:\/\//.test(url);
+
+function assertPostgres(url: string): void {
+  if (!isPostgresUrl(url))
+    throw new Error('Backups use pg_dump/pg_restore and need DATABASE_URL=postgres://… (PGlite is for development only).');
+}
+
+/** Consistent online backup (`pg_dump` custom format). Keeps the `keep` most recent files. Requires the PostgreSQL client tools. */
+export async function backupDatabase(url: string, dir: string, now: Date, keep = 14): Promise<string> {
+  assertPostgres(url);
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `kuro-${now.toISOString().replace(/[:.]/g, '-')}.db`);
-  await db.$client.backup(file);
+  const file = join(dir, `kuro-${now.toISOString().replace(/[:.]/g, '-')}.dump`);
+  await run('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', `--file=${file}`, `--dbname=${url}`]);
   const old = readdirSync(dir)
-    .filter((f) => /^kuro-.*\.db$/.test(f))
+    .filter((f) => /^kuro-.*\.dump$/.test(f))
     .sort()
     .slice(0, -keep);
   for (const f of old) rmSync(join(dir, f));
   return file;
 }
 
-/**
- * Replaces the database with a backup. The bot must be stopped.
- * The current database is preserved next to it before being replaced.
- */
-export function restoreDatabase(backupFile: string, dbPath: string, now: Date): { previous?: string } {
-  const check = new Database(backupFile, { readonly: true });
-  try {
-    const result = check.pragma('integrity_check', { simple: true });
-    if (result !== 'ok') throw new Error(`Backup failed integrity check: ${String(result)}`);
-  } finally {
-    check.close();
-  }
-  let previous: string | undefined;
-  if (existsSync(dbPath)) {
-    previous = `${dbPath}.before-restore-${now.toISOString().replace(/[:.]/g, '-')}`;
-    const live = new Database(dbPath);
-    live.pragma('wal_checkpoint(TRUNCATE)');
-    live.close();
-    copyFileSync(dbPath, previous);
-  }
-  mkdirSync(join(dbPath, '..'), { recursive: true });
-  copyFileSync(backupFile, dbPath);
-  for (const suffix of ['-wal', '-shm']) rmSync(dbPath + suffix, { force: true });
-  return { previous };
+/** Replaces the database content with a backup, in one transaction (all or nothing). Stop the bot first. */
+export async function restoreDatabase(url: string, file: string): Promise<void> {
+  assertPostgres(url);
+  await run('pg_restore', ['--clean', '--if-exists', '--no-owner', '--no-privileges', '--single-transaction', '--exit-on-error', `--dbname=${url}`, file]);
 }

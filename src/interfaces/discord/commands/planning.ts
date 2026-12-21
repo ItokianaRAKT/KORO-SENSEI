@@ -57,30 +57,30 @@ export const planningCommand: SlashCommand = {
         .addStringOption((o) => o.setName('debut').setDescription('HH:mm (vide = journée)'))
         .addStringOption((o) => o.setName('fin').setDescription('HH:mm')),
     ),
-  run(o, s) {
+  async run(o, s) {
     const sub = o.getSubcommand(false);
     const date = o.getString('date') ?? s.tz.localDate(s.clock.now());
     if (sub === 'jour' || sub === 'semaine') {
-      const p = s.planning.propose(sub === 'jour' ? 'daily' : 'weekly', date);
-      if (s.planning.weeklyAvailability().length === 0)
+      const p = await s.planning.propose(sub === 'jour' ? 'daily' : 'weekly', date);
+      if ((await s.planning.weeklyAvailability()).length === 0)
         return 'Aucune disponibilité configurée : ajoute des créneaux avec `/planning dispo-ajouter`.';
       return `📅 Plan proposé \`${shortId(p.id)}\` — \`/planning accepter id:${shortId(p.id)}\` pour programmer les rappels.\n\n${describePlan(p.content, s.tz)}`;
     }
     if (sub === 'accepter') {
-      const r = s.planning.accept(o.getString('id') ?? '');
+      const r = await s.planning.accept(o.getString('id') ?? '');
       return `✅ Plan accepté : ${r.reminders} rappel(s) programmé(s).`;
     }
     if (sub === 'rejeter') {
-      s.planning.reject(o.getString('id') ?? '');
+      await s.planning.reject(o.getString('id') ?? '');
       return 'Plan rejeté.';
     }
     if (sub === 'dispo-ajouter') {
-      s.planning.addAvailability(o.getInteger('jour') ?? 0, o.getString('debut') ?? '', o.getString('fin') ?? '');
+      await s.planning.addAvailability(o.getInteger('jour') ?? 0, o.getString('debut') ?? '', o.getString('fin') ?? '');
       return 'Créneau ajouté.';
     }
-    if (sub === 'dispo-vider') return `${s.planning.clearAvailability(o.getInteger('jour') ?? 0)} créneau(x) retiré(s).`;
+    if (sub === 'dispo-vider') return `${await s.planning.clearAvailability(o.getInteger('jour') ?? 0)} créneau(x) retiré(s).`;
     if (sub === 'indispo') {
-      s.planning.addException({
+      await s.planning.addException({
         date: o.getString('date') ?? '',
         kind: 'unavailable',
         start: o.getString('debut') ?? undefined,
@@ -88,7 +88,7 @@ export const planningCommand: SlashCommand = {
       });
       return 'Indisponibilité enregistrée.';
     }
-    const list = s.planning.weeklyAvailability();
+    const list = await s.planning.weeklyAvailability();
     return list.length ? list.map((a) => `${days[a.weekday - 1]} ${a.start}–${a.end}`).join('\n') : 'Aucune disponibilité configurée.';
   },
 };

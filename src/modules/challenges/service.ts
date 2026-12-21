@@ -34,12 +34,12 @@ export class ChallengeService {
     let context = '';
     let pathId: string | null = null;
     if (input.pathId) {
-      const { path, step } = this.learning.current(input.pathId);
+      const { path, step } = await this.learning.current(input.pathId);
       pathId = path.id;
-      const gaps = this.learning.openGaps(path.id).map((g) => g.topic);
+      const gaps = (await this.learning.openGaps(path.id)).map((g) => g.topic);
       context = `Parcours : ${path.subject} (objectif : ${path.goal}). Étape en cours : ${step?.title ?? 'terminé'}. Lacunes : ${gaps.join(', ') || 'aucune'}.`;
     }
-    const recent = this.list(['done', 'failed']).slice(0, 5).map((c) => `${c.title} (${c.score ?? '?'}/100)`);
+    const recent = (await this.list(['done', 'failed'])).slice(0, 5).map((c) => `${c.title} (${c.score ?? '?'}/100)`);
     const g = await askJson(this.llm, {
       purpose: 'analysis',
       system:
@@ -51,34 +51,34 @@ export class ChallengeService {
     return this.insert({ ...g, category, pathId });
   }
 
-  create(input: { category: string; title: string; description: string; difficulty: number; estimateMin?: number }): Challenge {
+  async create(input: { category: string; title: string; description: string; difficulty: number; estimateMin?: number }): Promise<Challenge> {
     if (!input.title.trim()) throw new UserError('Titre requis.');
     return this.insert({ ...input, estimateMin: input.estimateMin ?? null, pathId: null });
   }
 
-  find(idPrefix: string): Challenge {
-    return pickByPrefix(this.db.select().from(challenges).all(), idPrefix, 'Défi');
+  async find(idPrefix: string): Promise<Challenge> {
+    return pickByPrefix(await this.db.select().from(challenges), idPrefix, 'Défi');
   }
 
-  list(statuses: ChallengeStatus[] = ['proposed', 'accepted']): Challenge[] {
-    return this.db.select().from(challenges).where(inArray(challenges.status, statuses)).orderBy(desc(challenges.createdAt)).all();
+  async list(statuses: ChallengeStatus[] = ['proposed', 'accepted']): Promise<Challenge[]> {
+    return this.db.select().from(challenges).where(inArray(challenges.status, statuses)).orderBy(desc(challenges.createdAt));
   }
 
-  accept(idPrefix: string, dueAt?: Date): Challenge {
-    const c = this.find(idPrefix);
+  async accept(idPrefix: string, dueAt?: Date): Promise<Challenge> {
+    const c = await this.find(idPrefix);
     if (c.status !== 'proposed') throw new UserError('Seul un défi proposé peut être accepté.');
     return this.update(c.id, { status: 'accepted', dueAt: dueAt?.toISOString() ?? null });
   }
 
-  skip(idPrefix: string): Challenge {
-    const c = this.find(idPrefix);
+  async skip(idPrefix: string): Promise<Challenge> {
+    const c = await this.find(idPrefix);
     if (c.status !== 'proposed' && c.status !== 'accepted') throw new UserError('Ce défi est déjà clos.');
     return this.update(c.id, { status: 'skipped' });
   }
 
   /** The AI evaluates the owner's report against the challenge's success criterion. */
   async submit(idPrefix: string, result: string): Promise<Challenge> {
-    const c = this.find(idPrefix);
+    const c = await this.find(idPrefix);
     if (c.status !== 'accepted' && c.status !== 'proposed') throw new UserError('Ce défi est déjà clos.');
     if (!result.trim()) throw new UserError('Décris ce que tu as fait.');
     const ev = await askJson(this.llm, {
@@ -98,8 +98,8 @@ export class ChallengeService {
     });
   }
 
-  stats() {
-    const closed = this.db.select().from(challenges).where(inArray(challenges.status, ['done', 'failed'])).orderBy(desc(challenges.completedAt)).all();
+  async stats() {
+    const closed = await this.db.select().from(challenges).where(inArray(challenges.status, ['done', 'failed'])).orderBy(desc(challenges.completedAt));
     const byCategory = new Map<string, { done: number; failed: number; scores: number[] }>();
     for (const c of closed) {
       const s = byCategory.get(c.category) ?? { done: 0, failed: 0, scores: [] };
@@ -119,7 +119,7 @@ export class ChallengeService {
     };
   }
 
-  private insert(input: { category: string; title: string; description: string; difficulty: number; estimateMin: number | null; pathId: string | null }): Challenge {
+  private async insert(input: { category: string; title: string; description: string; difficulty: number; estimateMin: number | null; pathId: string | null }): Promise<Challenge> {
     const now = this.clock.now().toISOString();
     const row: Challenge = {
       id: newId(),
@@ -134,12 +134,12 @@ export class ChallengeService {
       createdAt: now,
       updatedAt: now,
     };
-    this.db.insert(challenges).values(row).run();
+    await this.db.insert(challenges).values(row);
     return row;
   }
 
-  private update(id: string, set: Partial<Challenge>): Challenge {
-    this.db.update(challenges).set({ ...set, updatedAt: this.clock.now().toISOString() }).where(eq(challenges.id, id)).run();
+  private async update(id: string, set: Partial<Challenge>): Promise<Challenge> {
+    await this.db.update(challenges).set({ ...set, updatedAt: this.clock.now().toISOString() }).where(eq(challenges.id, id));
     return this.find(id);
   }
 }

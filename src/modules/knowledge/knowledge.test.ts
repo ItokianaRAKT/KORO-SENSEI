@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { createTestKit } from '../../testing/kit.js';
-import { ftsQuery, KnowledgeService } from './service.js';
+import { searchQuery } from './search.js';
+import { KnowledgeService } from './service.js';
+import { knowledgeItems } from './schema.js';
 
 describe('KnowledgeService', () => {
   it('adds items with normalised tags and filters lists', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     await k.knowledge.add({ type: 'concept', title: 'Récursivité', body: 'Une fonction qui s’appelle elle-même.', tags: ['#Algo', 'algo', 'Base Info'] });
     await k.knowledge.add({ type: 'link', title: 'Docs SQLite', url: 'https://sqlite.org/fts5.html', tags: ['sql'] });
-    expect(k.knowledge.list({ tag: 'ALGO' }).map((i) => i.title)).toEqual(['Récursivité']);
-    expect(k.knowledge.list({ type: 'link' })[0]?.tags).toEqual(['sql']);
-    expect(k.knowledge.allTags()).toEqual([
+    expect((await k.knowledge.list({ tag: 'ALGO' })).map((i) => i.title)).toEqual(['Récursivité']);
+    expect((await k.knowledge.list({ type: 'link' }))[0]?.tags).toEqual(['sql']);
+    expect(await k.knowledge.allTags()).toEqual([
       { name: 'algo', count: 1 },
       { name: 'base-info', count: 1 },
       { name: 'sql', count: 1 },
@@ -17,7 +19,7 @@ describe('KnowledgeService', () => {
   });
 
   it('rejects duplicate and invalid URLs and empty titles', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     await k.knowledge.add({ type: 'link', title: 'A', url: 'https://a.dev' });
     await expect(k.knowledge.add({ type: 'link', title: 'B', url: 'https://a.dev' })).rejects.toThrow(/Déjà/);
     await expect(k.knowledge.add({ type: 'link', title: 'C', url: 'javascript:alert(1)' })).rejects.toThrow(/URL invalide/);
@@ -25,7 +27,7 @@ describe('KnowledgeService', () => {
   });
 
   it('full-text search is accent-insensitive and follows updates and deletions', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const plain = new KnowledgeService(k.db, k.clock, undefined, k.logger); // FTS only
     const a = await plain.add({ type: 'note', title: 'Théorème de Pythagore', body: 'a² + b² = c² dans un triangle rectangle.' });
     await plain.add({ type: 'note', title: 'Recette', body: 'Riz cantonais.' });
@@ -33,12 +35,12 @@ describe('KnowledgeService', () => {
     expect((await plain.search('triangle')).map((i) => i.id)).toEqual([a.id]);
     await plain.update(a.id, { body: 'Relation dans le carré.' });
     expect(await plain.search('triangle')).toEqual([]);
-    plain.delete(a.id);
+    await plain.delete(a.id);
     expect(await plain.search('pythagore')).toEqual([]);
   });
 
   it('hybrid search also finds semantically related items without shared title words', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     await k.knowledge.add({ type: 'concept', title: 'Mémoire espacée', body: 'Réviser les cartes juste avant de les oublier.' });
     await k.knowledge.add({ type: 'note', title: 'Liste de courses', body: 'Lait, pain.' });
     const found = await k.knowledge.search('oublier cartes réviser');
@@ -46,12 +48,12 @@ describe('KnowledgeService', () => {
   });
 
   it('builds safe FTS queries', () => {
-    expect(ftsQuery('C’est "quoi" NEAR(x)')).toBe('"est"* OR "quoi"* OR "NEAR"*');
-    expect(ftsQuery('?!')).toBeUndefined();
+    expect(searchQuery('C’est "quoi" & !(Été)')).toBe('est:* | quoi:* | ete:*');
+    expect(searchQuery('?!')).toBeUndefined();
   });
 
   it('the AI can add and search knowledge', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     k.ai.push(
       { toolCalls: [{ name: 'knowledge_add', args: { type: 'idea', title: 'App de révision', tags: ['projet'] } }] },
       { toolCalls: [{ name: 'knowledge_search', args: { query: 'révision' } }] },
@@ -62,9 +64,9 @@ describe('KnowledgeService', () => {
   });
 
   it('reindexes items without vectors', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     await k.knowledge.add({ type: 'note', title: 'x' });
-    k.db.$client.prepare('update knowledge_items set embedding = null, embedding_model = null').run();
+    await k.db.update(knowledgeItems).set({ embedding: null, embeddingModel: null });
     expect(await k.knowledge.reindex()).toBe(1);
   });
 });

@@ -1,11 +1,11 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { pgTable, index, integer, text } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../db/columns.js';
 
 export const levels = ['beginner', 'intermediate', 'advanced'] as const;
 export type Level = (typeof levels)[number];
 const progressStatus = ['todo', 'doing', 'done'] as const;
 
-export const learningPaths = sqliteTable('learning_paths', {
+export const learningPaths = pgTable('learning_paths', {
   ...baseColumns(),
   subject: text('subject').notNull(),
   goal: text('goal').notNull(),
@@ -18,7 +18,7 @@ const pathRef = () =>
     .notNull()
     .references(() => learningPaths.id, { onDelete: 'cascade' });
 
-export const learningModules = sqliteTable('learning_modules', {
+export const learningModules = pgTable('learning_modules', {
   ...baseColumns(),
   pathId: pathRef(),
   position: integer('position').notNull(),
@@ -26,7 +26,7 @@ export const learningModules = sqliteTable('learning_modules', {
   status: text('status', { enum: progressStatus }).notNull(),
 });
 
-export const learningSteps = sqliteTable(
+export const learningSteps = pgTable(
   'learning_steps',
   {
     ...baseColumns(),
@@ -42,7 +42,7 @@ export const learningSteps = sqliteTable(
   (t) => [index('learning_steps_module_idx').on(t.moduleId, t.position)],
 );
 
-export const skillGaps = sqliteTable('skill_gaps', {
+export const skillGaps = pgTable('skill_gaps', {
   ...baseColumns(),
   pathId: pathRef(),
   topic: text('topic').notNull(),
@@ -52,7 +52,7 @@ export const skillGaps = sqliteTable('skill_gaps', {
   resolvedAt: text('resolved_at'),
 });
 
-export const assessments = sqliteTable('assessments', {
+export const assessments = pgTable('assessments', {
   ...baseColumns(),
   pathId: pathRef(),
   stepId: text('step_id').references(() => learningSteps.id, { onDelete: 'set null' }),

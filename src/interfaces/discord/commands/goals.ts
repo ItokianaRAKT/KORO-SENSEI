@@ -36,11 +36,11 @@ export const goalsCommand: SlashCommand = {
           o.setName('statut').setDescription('Statut').setRequired(true).addChoices(...goalStatuses.map((g) => ({ name: statusLabels[g], value: g }))),
         ),
     ),
-  run(o, s) {
+  async run(o, s) {
     const sub = o.getSubcommand(false);
     if (sub === 'creer') {
       const due = o.getString('echeance');
-      const g = s.goals.create({
+      const g = await s.goals.create({
         title: o.getString('titre') ?? '',
         horizon: o.getString('horizon') as Horizon,
         dueAt: due ? s.tz.parseDue(due, s.clock.now()) : undefined,
@@ -49,18 +49,19 @@ export const goalsCommand: SlashCommand = {
       return `🎯 Objectif \`${shortId(g.id)}\` créé : **${g.title}** (${horizonLabels[g.horizon].toLowerCase()})`;
     }
     if (sub === 'statut') {
-      const g = s.goals.update(o.getString('id') ?? '', { status: o.getString('statut') as GoalStatus });
+      const g = await s.goals.update(o.getString('id') ?? '', { status: o.getString('statut') as GoalStatus });
       return `🎯 **${g.title}** : ${statusLabels[g.status].toLowerCase()}.`;
     }
     const status = o.getString('statut') as GoalStatus | null;
-    const list = s.goals.list(status ? [status] : undefined);
+    const list = await s.goals.list(status ? [status] : undefined);
     if (list.length === 0) return 'Aucun objectif.';
-    return list
-      .map((g) => {
-        const p = s.tasks.goalProgress(g.id);
+    const lines = await Promise.all(
+      list.map(async (g) => {
+        const p = await s.tasks.goalProgress(g.id);
         const due = g.dueAt ? ` · ${s.tz.formatDate(new Date(g.dueAt))}` : '';
         return `\`${shortId(g.id)}\` 🎯 **${g.title}** · ${horizonLabels[g.horizon]}${due} · tâches ${p.done}/${p.total}`;
-      })
-      .join('\n');
+      }),
+    );
+    return lines.join('\n');
   },
 };

@@ -11,11 +11,11 @@ export class AuditService {
     private readonly clock: Clock,
   ) {}
 
-  record(entry: AuditEntry): void {
-    this.db.insert(auditLog).values({ ...entry, at: this.clock.now().toISOString() }).run();
+  async record(entry: AuditEntry): Promise<void> {
+    await this.db.insert(auditLog).values({ ...entry, at: this.clock.now().toISOString() });
   }
 
-  recent(limit = 20) {
-    return this.db.select().from(auditLog).orderBy(desc(auditLog.id)).limit(limit).all();
+  async recent(limit = 20) {
+    return this.db.select().from(auditLog).orderBy(desc(auditLog.id)).limit(limit);
   }
 }

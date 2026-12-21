@@ -5,12 +5,12 @@ import { handleCommand } from '../handlers.js';
 
 describe('/planning', () => {
   it('configures availability, proposes and accepts a day plan', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('planning', OWNER_ID, fakeOptions(sub, v), k)).content;
     expect(await run('jour')).toMatch(/Aucune disponibilité/);
     expect(await run('dispo-ajouter', { jour: 1, debut: '09:00', fin: '11:00' })).toBe('Créneau ajouté.');
     expect(await run('dispos')).toBe('lundi 09:00–11:00');
-    k.tasks.create({ title: 'Réviser', estimateMin: 45 });
+    await k.tasks.create({ title: 'Réviser', estimateMin: 45 });
     const plan = await run('jour');
     expect(plan).toContain('09:00–09:45 Réviser');
     const id = /`(\w{8})`/.exec(plan)![1]!;

@@ -14,7 +14,7 @@ export function cosine(a: Float32Array, b: Float32Array): number {
 
 export const toBlob = (v: Float32Array): Buffer => Buffer.from(v.buffer, v.byteOffset, v.byteLength);
 
-export function fromBlob(b: Buffer): Float32Array {
+export function fromBlob(b: Uint8Array): Float32Array {
   const copy = new Uint8Array(b); // aligned copy
   return new Float32Array(copy.buffer, 0, copy.byteLength / 4);
 }

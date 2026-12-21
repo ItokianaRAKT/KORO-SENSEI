@@ -5,7 +5,7 @@ import { handleCommand } from '../handlers.js';
 
 describe('/projets', () => {
   it('creates, adds steps, validates and shows details', async () => {
-    const k = createTestKit();
+    const k = await createTestKit();
     const run = async (sub: string, v = {}) => (await handleCommand('projets', OWNER_ID, fakeOptions(sub, v), k)).content;
     const created = await run('creer', { titre: 'Robot', priorite: 'high', echeance: '2027-06-30' });
     const id = /`(\w{8})`/.exec(created)![1]!;

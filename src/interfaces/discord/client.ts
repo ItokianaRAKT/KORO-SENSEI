@@ -1,4 +1,4 @@
-import { ChannelType, Client, Events, GatewayIntentBits, MessageFlags, Partials } from 'discord.js';
+import { ChannelType, Client, Events, GatewayIntentBits, type Interaction, type Message, MessageFlags, Partials } from 'discord.js';
 import type { Services } from '../../app/container.js';
 import type { Notifier, OutgoingMessage } from '../../runtime/notifications/notifier.js';
 import { handleDm } from './dm.js';
@@ -33,10 +33,12 @@ export async function startDiscord(services: Services, token: string, ownerId: s
     partials: [Partials.Channel], // DM channels are not cached before the first message
   });
 
-  client.on(Events.MessageCreate, async (m) => {
+  // Handlers never reject: every error is caught, logged and answered.
+  client.on(Events.MessageCreate, (m) => void onMessage(m));
+  async function onMessage(m: Message) {
     try {
       const reply = await handleDm(
-        { authorId: m.author.id, authorIsBot: m.author.bot, isDm: m.channel.type === ChannelType.DM, content: m.content },
+        { id: m.id, authorId: m.author.id, authorIsBot: m.author.bot, isDm: m.channel.type === ChannelType.DM, content: m.content },
         services,
       );
       if (!reply) return;
@@ -46,9 +48,10 @@ export async function startDiscord(services: Services, token: string, ownerId: s
       logger.error({ err }, 'Failed to answer a DM');
       await m.reply('Erreur interne : ta demande n’a pas pu être traitée.').catch(() => undefined);
     }
-  });
+  }
 
-  client.on(Events.InteractionCreate, async (i) => {
+  client.on(Events.InteractionCreate, (i) => void onInteraction(i));
+  async function onInteraction(i: Interaction) {
     try {
       if (i.isChatInputCommand()) {
         await i.deferReply();
@@ -67,7 +70,7 @@ export async function startDiscord(services: Services, token: string, ownerId: s
       if (i.isRepliable() && !i.replied)
         await i.reply({ content: 'Erreur interne.', flags: MessageFlags.Ephemeral }).catch(() => undefined);
     }
-  });
+  }
 
   client.once(Events.ClientReady, (c) => logger.info({ user: c.user.tag }, 'Discord connected'));
   await client.login(token);

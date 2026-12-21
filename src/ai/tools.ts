@@ -63,7 +63,7 @@ export class ToolRegistry {
     if (!parsed.success) return { content: JSON.stringify({ error: `Arguments invalides : ${parsed.error.message}` }) };
 
     const summary = tool.summary(parsed.data);
-    const decision = this.gate.request({
+    const decision = await this.gate.request({
       capability: tool.capability,
       action: tool.name,
       summary,
@@ -89,9 +89,9 @@ export class ToolRegistry {
 
   /** Runs an action the owner approved. */
   async executeConfirmed(confirmationId: string, approve: boolean): Promise<string> {
-    const c = this.confirmations.resolve(confirmationId, approve);
+    const c = await this.confirmations.resolve(confirmationId, approve);
     if (!approve) {
-      this.audit.record({ actor: 'user', action: c.action, capability: c.capability, payload: c.payload, result: 'denied' });
+      await this.audit.record({ actor: 'user', action: c.action, capability: c.capability, payload: c.payload, result: 'denied' });
       return `Annulé : ${c.summary}`;
     }
     const tool = this.tools.get(c.action);
@@ -105,10 +105,10 @@ export class ToolRegistry {
     const base = { actor, action: tool.name, capability: tool.capability, payload: args };
     try {
       const result = await tool.run(args);
-      this.audit.record({ ...base, result: 'ok' });
+      await this.audit.record({ ...base, result: 'ok' });
       return JSON.stringify(result ?? { ok: true });
     } catch (err) {
-      this.audit.record({ ...base, result: 'error' });
+      await this.audit.record({ ...base, result: 'error' });
       if (!(err instanceof UserError)) this.logger.error({ err, tool: tool.name }, 'Tool failed');
       return JSON.stringify({ error: errorMessage(err) });
     }

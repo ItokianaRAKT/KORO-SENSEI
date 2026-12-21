@@ -13,7 +13,7 @@ export function watchTools(watch: WatchService) {
       defaultLevel: 'auto',
       schema: z.object({ query: z.string(), frequency: z.enum(watchFrequencies), hour: z.number().int().min(0).max(23).optional() }),
       summary: (a) => `Créer une veille « ${a.query} » (${a.frequency})`,
-      run: (a) => ({ id: shortId(watch.create(a).id) }),
+      run: async (a) => ({ id: shortId((await watch.create(a)).id) }),
     }),
     defineTool({
       name: 'watch_list',
@@ -22,7 +22,7 @@ export function watchTools(watch: WatchService) {
       defaultLevel: 'auto',
       schema: z.object({}),
       summary: () => 'Lister les veilles',
-      run: () => watch.list().map((t) => ({ id: shortId(t.id), query: t.query, frequency: t.frequency, hour: t.hour, active: t.active, lastRunAt: t.lastRunAt })),
+      run: async () => (await watch.list()).map((t) => ({ id: shortId(t.id), query: t.query, frequency: t.frequency, hour: t.hour, active: t.active, lastRunAt: t.lastRunAt })),
     }),
     defineTool({
       name: 'watch_delete',
@@ -31,7 +31,7 @@ export function watchTools(watch: WatchService) {
       defaultLevel: 'confirm',
       schema: z.object({ id: z.string() }),
       summary: (a) => `Supprimer la veille ${a.id}`,
-      run: (a) => ({ deleted: watch.delete(a.id).query }),
+      run: async (a) => ({ deleted: (await watch.delete(a.id)).query }),
     }),
   ];
 }

@@ -1,8 +1,8 @@
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { pgTable, integer, jsonb, uniqueIndex, text } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../db/columns.js';
 
 /** Weekly free slots, local wall-clock HH:mm. */
-export const availability = sqliteTable('availability', {
+export const availability = pgTable('availability', {
   ...baseColumns(),
   weekday: integer('weekday').notNull(),
   start: text('start').notNull(),
@@ -10,7 +10,7 @@ export const availability = sqliteTable('availability', {
 });
 
 /** One-off changes for a local date: unavailable (whole day or slot) or an extra available slot. */
-export const availabilityExceptions = sqliteTable('availability_exceptions', {
+export const availabilityExceptions = pgTable('availability_exceptions', {
   ...baseColumns(),
   date: text('date').notNull(),
   kind: text('kind', { enum: ['unavailable', 'available'] }).notNull(),
@@ -33,14 +33,14 @@ export interface PlanContent {
   fixed: string[];
 }
 
-export const plans = sqliteTable(
+export const plans = pgTable(
   'plans',
   {
     ...baseColumns(),
     kind: text('kind', { enum: ['daily', 'weekly'] }).notNull(),
     /** Local date of the day, or Monday of the week. */
     date: text('date').notNull(),
-    content: text('content', { mode: 'json' }).$type<PlanContent>().notNull(),
+    content: jsonb('content').$type<PlanContent>().notNull(),
     status: text('status', { enum: ['proposed', 'accepted', 'rejected'] }).notNull(),
   },
   (t) => [uniqueIndex('plans_kind_date_idx').on(t.kind, t.date)],

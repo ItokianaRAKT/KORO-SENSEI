@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { pgTable, index, integer, text } from 'drizzle-orm/pg-core';
 import { baseColumns } from '../../db/columns.js';
 
 export const projectStatuses = ['active', 'paused', 'archived', 'done'] as const;
@@ -6,7 +6,7 @@ export const priorities = ['low', 'medium', 'high'] as const;
 export type ProjectStatus = (typeof projectStatuses)[number];
 export type Priority = (typeof priorities)[number];
 
-export const projects = sqliteTable('projects', {
+export const projects = pgTable('projects', {
   ...baseColumns(),
   title: text('title').notNull(),
   description: text('description').notNull().default(''),
@@ -21,7 +21,7 @@ const projectRef = () =>
     .notNull()
     .references(() => projects.id, { onDelete: 'cascade' });
 
-export const projectSteps = sqliteTable(
+export const projectSteps = pgTable(
   'project_steps',
   {
     ...baseColumns(),
@@ -34,16 +34,16 @@ export const projectSteps = sqliteTable(
   (t) => [index('project_steps_project_idx').on(t.projectId, t.position)],
 );
 
-export const projectNotes = sqliteTable('project_notes', {
+export const projectNotes = pgTable('project_notes', {
   ...baseColumns(),
   projectId: projectRef(),
   content: text('content').notNull(),
 });
 
-export const projectEvents = sqliteTable(
+export const projectEvents = pgTable(
   'project_events',
   {
-    id: integer('id').primaryKey({ autoIncrement: true }),
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
     projectId: projectRef(),
     at: text('at').notNull(),
     type: text('type').notNull(),

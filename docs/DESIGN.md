@@ -1,13 +1,15 @@
 # Kuro-sensei — Conception initiale
 
-Statut : **proposition, en attente de validation**. Aucun code n'est écrit avant validation.
+Statut : **en vigueur**, révisé le 21/12/2026 par la correction d'architecture (voir `docs/architecture/audit-2026-12-21.md` et `docs/adr/`). Les ADR priment sur ce document en cas de divergence.
+
+**Décisions définitives** : cloud uniquement, sans agent local (ADR 0001) ; PostgreSQL comme base centrale, PGlite pour le développement et les tests (ADR 0002) ; runtime sûr avec plusieurs processus (ADR 0003) ; intégrations limitées à Google Calendar, Google Tasks et Notion (ADR 0004) ; aucun hébergeur choisi, architecture indépendante de l'hébergeur (ADR 0005).
 
 ## 1. État actuel
 
 - Dépôt neuf : `/home/itokianarakt/Projets/kuro-sensei`, `git init` sur `main`, aucun commit.
 - Environnement : Node 24.18 (LTS), npm 11, pnpm 9.15, git 2.56, sqlite3 3.51.
 - Aucun travail existant à préserver.
-- Attention : le fuseau système de la machine ne donne pas la même heure que `TZ=Africa/Antananarivo`.
+- Attention : `Africa/Antananarivo` n'existe pas dans la base IANA (repli silencieux en UTC). Le fuseau correct est `Indian/Antananarivo`, et une zone invalide est refusée au démarrage.
   Le planificateur n'utilisera **jamais** l'heure locale système : tout calcul passe par le fuseau configuré.
 
 ## 2. Architecture
@@ -16,7 +18,7 @@ Architecture hexagonale légère : un cœur métier sans dépendance d'interface
 
 ```
            ┌────────────── interfaces ──────────────┐
-           │  Discord (DM + slash)   [web plus tard] │
+           │  Discord (DM + slash) — seule interface │
            └───────────────┬─────────────────────────┘
                            │ appelle uniquement des services
 ┌──────────────────────────▼──────────────────────────────────┐
@@ -24,17 +26,21 @@ Architecture hexagonale légère : un cœur métier sans dépendance d'interface
 ├─────────────────────────────────────────────────────────────┤
 │ ai/orchestrator  ← tool registry ← outils exposés par       │
 │                                    chaque module métier     │
-│ ai/provider (interface LLM + embeddings) → adaptateur(s)    │
+│ ai/provider (interface LLM + embeddings) → Gemini           │
+│ research/ (SearchProvider → Tavily)                         │
+│ integrations/ (ports Calendar, TaskList, Notion → Google,   │
+│   Notion) — branches 22-25                                  │
 ├─────────────────────────────────────────────────────────────┤
 │ modules métier : memory, knowledge, projects, goals/tasks,  │
 │ habits, commitments, planning, learning, challenges,        │
 │ research, watch, decisions, reviews                         │
 ├─────────────────────────────────────────────────────────────┤
 │ runtime : jobs (planificateur persistant), notifications    │
-│ (outbox), monitoring (cycle horaire + détecteurs), routines │
+│ (outbox), monitoring (cycle horaire + détecteurs), routines,│
+│ inbox (messages entrants traités une fois)                  │
 ├─────────────────────────────────────────────────────────────┤
 │ core : config (Zod), logger, erreurs, clock, permissions,   │
-│ audit, db (Drizzle + better-sqlite3), migrations, backup    │
+│ audit, db (Drizzle + PostgreSQL/PGlite), migrations, backup │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -50,13 +56,13 @@ Règles :
 
 | Besoin | Choix | Raison |
 |---|---|---|
-| SQLite | `better-sqlite3` + Drizzle | synchrone, rapide, transactions simples, mono-utilisateur |
+| Base | PostgreSQL (`pg`) + Drizzle ; PGlite en dev/tests | base cloud centrale, indépendante de l'hébergeur de calcul (ADR 0002) |
 | Fuseau / DST | `luxon` | calcul fiable d'heures murales dans un fuseau nommé |
 | Logs | `pino` | JSON structuré, standard |
-| Planification | table `jobs` maison + un seul timer | persistance, rattrapage et idempotence exigés ; `node-cron` n'offre rien de cela |
-| Recherche sémantique | embeddings en BLOB + cosinus en JS | volume mono-utilisateur (milliers de lignes) ; passer à `sqlite-vec` au-delà |
-| Recherche texte | SQLite FTS5 | intégré |
-| Tests | Vitest, SQLite `:memory:` + migrations, `FakeClock`, `FakeLLM` | rapides, sans réseau |
+| Planification | table `jobs` maison + un seul timer, baux | persistance, rattrapage, idempotence, plusieurs processus (ADR 0003) ; `node-cron` n'offre rien de cela |
+| Recherche sémantique | embeddings en `bytea` + cosinus en JS | volume mono-utilisateur ; pgvector possible au-delà |
+| Recherche texte | `tsvector` généré (config `simple`, accents repliés) | intégré, sans extension |
+| Tests | Vitest, PGlite migré (clone par test), `FakeClock`, `FakeLLM` ; `pnpm test:pg` sur un vrai serveur | sans réseau ni clé |
 
 ## 3. Arborescence cible
 
@@ -116,7 +122,8 @@ Colonnes communes : `id` (text, ULID), `created_at`, `updated_at` (ISO UTC). Sta
 - `availability` (weekday, start, end) + `availability_exceptions` · `plans` (date, kind: daily|weekly, content JSON, status: proposed|accepted|rejected).
 
 **Runtime**
-- `jobs` (id, type, run_at UTC, recurrence JSON?, payload, status: pending|running|done|failed, attempts, last_error, dedupe_key UNIQUE).
+- `jobs` (id, type, run_at UTC, recurrence JSON?, payload, status: pending|running|done|failed|cancelled, attempts, last_error, lease_until, claim_id, dedupe_key UNIQUE) · `job_runs` (historique des tentatives).
+- `processed_events` (key, at) — messages entrants déjà pris en charge.
 - `reminders` (message, run_at, recurrence?, target_type?, target_id?, status: active|paused|done|deleted).
 - `notifications` (dedupe_key UNIQUE, kind, content, status: pending|sent|failed, attempts, sent_at, error) — l'unicité de `dedupe_key` garantit « jamais deux fois ».
 - `monitor_cycles` (slot UNIQUE ex. `2026-12-21T09`, started_at, finished_at, findings_count, ai_calls).
@@ -158,12 +165,19 @@ Branche d'intégration : `develop` (merge `--no-ff` après validation) ; `main` 
 | 18 | `feat/research` | recherche web, résumé, sources, contenu non fiable isolé | 4 |
 | 19 | `feat/watch-topics` | veille persistante via jobs, `/veille` | 18, 7 |
 | 20 | `feat/decisions` | analyse d'options, suivi des résultats | 18, 9 |
-| 21 | `feat/proactive-monitoring` | cycle horaire 07–23 (17 slots), détecteurs déterministes, escalade IA ciblée, cooldowns | 7, 12–15, 19 |
-| 22 | `feat/daily-routines` | briefing 07:00, bilan 22:00 configurables | 21 |
-| 23 | `feat/reviews` | bilans jour/semaine/mois, rétrospectives, `/bilan` | 22 |
-| 24 | `feat/autonomy-controls` | `/autonomie`, suspension initiatives/notifications, réglage permissions | 21 |
-| 25 | `feat/dashboard` | `/dashboard` (agrège les services) | 23 |
-| 26 | `chore/global-validation` | tests de bout en bout, redémarrage, coûts IA, docs finales | tout |
+| 21 | `feat/proactive-monitoring` | cycle horaire 07–23 (17 créneaux), détecteurs déterministes, escalade IA ciblée, cooldowns — **adapté à l'asynchrone** | 7, 12–15, 19 |
+| R | `refactor/cloud-architecture` | **correction d'architecture** : PostgreSQL, services asynchrones, baux, inbox, `/healthz`, ADR | 1–20 |
+| 22 | `feat/integrations-foundation` | coffre de secrets chiffré, OAuth 2.0 Google (PKCE, rafraîchissement, révocation), client HTTP (retries, quotas, pagination), erreurs normalisées, `/integrations` | R |
+| 23 | `feat/google-calendar` | port `CalendarPort` : lecture des événements et disponibilités, CRUD ; le planning tient compte des événements (conflits) ; plan accepté → événements (sous l'ActionGate) | 22, 15 |
+| 24 | `feat/google-tasks` | port `TaskListPort`, `external_links`, synchronisation et réconciliation périodique | 22, 12 |
+| 25 | `feat/notion` | port `NotionPort` : recherche, lecture, création et modification de pages, requêtes de sources de données, entrées ; contenu non fiable | 22, 10 |
+| 26 | `feat/daily-routines` | briefing 07:00, bilan 22:00 configurables (incluent l'agenda s'il est connecté) | 21, 23 |
+| 27 | `feat/reviews` | bilans jour/semaine/mois, rétrospectives, `/bilan` | 26 |
+| 28 | `feat/autonomy-controls` | `/autonomie`, suspension initiatives/notifications, réglage des permissions (y compris les capacités d'intégration) | 21, 22 |
+| 29 | `feat/dashboard` | `/dashboard` (agrège les services et l'état des intégrations) | 27 |
+| 30 | `chore/global-validation` | tests de bout en bout, redémarrage, coûts IA, docs finales | tout |
+
+Les branches 22 à 25 mettent en œuvre les intégrations exigées par les décisions définitives (ADR 0004). Elles précèdent les routines, parce que le briefing et le planning dépendent de l'agenda. Les fonctionnalités prévues pour les anciennes branches 22 à 26 sont inchangées ; seuls leurs numéros changent.
 
 Chaque branche livre sa commande slash et ses outils IA : pas de commande-coquille anticipée.
 
@@ -188,7 +202,7 @@ Script unique `pnpm verify` = `lint` → `typecheck` (`tsc --noEmit`) → `test`
 
 1. `pnpm test <module>` (ciblé) puis `pnpm verify` complet.
 2. `git diff develop...HEAD` relu en entier : périmètre respecté, pas de secret, pas de TODO à la place d'une fonctionnalité.
-3. Migrations : appliquées sur une base vierge **et** sur une copie de la base de la branche précédente.
+3. Migrations : appliquées sur une base vierge **et** sur une copie de la base de la branche précédente (PGlite ; `pnpm test:pg` pour PostgreSQL).
 4. Échec → cause identifiée, commit `fix(...)` atomique sur la branche, `pnpm verify` relancé en entier.
 5. Rapport `docs/validation/<branche>.md` : commits, résultats des commandes, couverture des cas, limites connues.
 6. `git merge --no-ff` vers `develop`, puis `pnpm verify` sur `develop` avant d'ouvrir la branche suivante.
@@ -196,7 +210,7 @@ Script unique `pnpm verify` = `lint` → `typecheck` (`tsc --noEmit`) → `test`
 Interdits : `it.skip`, `eslint-disable` de complaisance, `@ts-ignore`, `any` non justifié.
 
 Tests clés par nature :
-- Services : SQLite `:memory:` migré, `FakeClock`.
+- Services : PGlite migré (un clone par test), `FakeClock` ; `pnpm test:pg` contre un vrai PostgreSQL.
 - IA : `FakeLLM` scripté (séquences d'appels d'outils), aucun réseau.
 - Planificateur : avancement du `FakeClock`, redémarrage simulé (nouveau runner sur la même base), double déclenchement → un seul envoi.
 - Discord : adaptateur fin testé avec un faux client ; refus non-propriétaire.
@@ -208,4 +222,6 @@ Tests clés par nature :
 - **Mémoire auto** : risque de bruit → seuil d'importance + dédoublonnage par similarité avant écriture.
 - **Prompt injection** via recherche/veille → contenu isolé, outils sensibles soumis à confirmation.
 - **Embeddings** : le fournisseur LLM choisi peut ne pas en fournir → abstraction séparée.
-- **Disponibilité** : processus unique ; un arrêt long est couvert par le rattrapage, pas par de la haute disponibilité.
+- **Disponibilité** : un processus en régime normal ; un chevauchement pendant un redéploiement est toléré (baux, inbox). Un arrêt long est couvert par le rattrapage, pas par de la haute disponibilité.
+- **Base « serverless »** : le planificateur interroge la base toutes les 30 s au plus ; une offre facturée au temps actif ne se mettrait jamais en veille (ADR 0005).
+- **OAuth Google en mode Testing** : jetons de rafraîchissement valables 7 jours (ADR 0004).

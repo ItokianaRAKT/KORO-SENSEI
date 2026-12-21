@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { rankBySimilarity, tryEmbed } from '../../ai/semantic.js';
 import type { Embedder } from '../../ai/provider/types.js';
 import { toBlob } from '../../ai/provider/vectors.js';
@@ -6,8 +6,9 @@ import type { Clock } from '../../core/clock.js';
 import { UserError } from '../../core/errors.js';
 import { newId, pickByPrefix } from '../../core/ids.js';
 import type { Logger } from '../../core/logger.js';
-import type { Db } from '../../db/client.js';
+import { type Db, first } from '../../db/client.js';
 import { knowledgeItems, knowledgeTags, tags, type KnowledgeType } from './schema.js';
+import { searchQuery } from './search.js';
 
 export type KnowledgeItem = typeof knowledgeItems.$inferSelect & { tags: string[] };
 
@@ -25,12 +26,6 @@ export interface KnowledgeInput {
 const RRF_K = 60;
 const normTag = (t: string) => t.trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-');
 
-/** FTS5 query from free text: each word as a quoted prefix term, OR-combined (bm25 ranks). */
-export function ftsQuery(text: string): string | undefined {
-  const words = text.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
-  return words.length ? words.map((w) => `"${w}"*`).join(' OR ') : undefined;
-}
-
 export class KnowledgeService {
   constructor(
     private readonly db: Db,
@@ -45,19 +40,19 @@ export class KnowledgeService {
     const url = input.url?.trim() || null;
     if (url) {
       if (!/^https?:\/\//i.test(url)) throw new UserError(`URL invalide : ${url}`);
-      const dup = this.db
+      const dup = await this.db
         .select()
         .from(knowledgeItems)
         .where(and(eq(knowledgeItems.url, url), isNull(knowledgeItems.deletedAt)))
-        .get();
+        .then(first);
       if (dup) throw new UserError(`Déjà dans la bibliothèque : « ${dup.title} » (${dup.id.slice(0, 8)}).`);
     }
     const body = input.body?.trim() ?? '';
     const vector = await tryEmbed(this.embedder, `${title}\n${body}`, 'document', this.logger);
     const now = this.clock.now().toISOString();
     const id = newId();
-    this.db.transaction(() => {
-      this.db
+    await this.db.transaction(async () => {
+      await this.db
         .insert(knowledgeItems)
         .values({
           id,
@@ -72,21 +67,22 @@ export class KnowledgeService {
           embeddingModel: vector ? (this.embedder?.model ?? null) : null,
           createdAt: now,
           updatedAt: now,
-        })
-        .run();
-      this.setTags(id, input.tags ?? []);
+        });
+      await this.setTags(id, input.tags ?? []);
     });
     return this.get(id);
   }
 
-  get(idPrefix: string): KnowledgeItem {
-    const row = pickByPrefix(this.activeRows(), idPrefix, 'Élément');
-    return { ...row, tags: this.tagsOf([row.id]).get(row.id) ?? [] };
+  async get(idPrefix: string): Promise<KnowledgeItem> {
+    const row = pickByPrefix(await this.activeRows(), idPrefix, 'Élément');
+    return { ...row, tags: (await this.tagsOf([row.id])).get(row.id) ?? [] };
   }
 
-  list(filter: { type?: KnowledgeType; tag?: string; category?: string; projectId?: string; learningPathId?: string } = {}): KnowledgeItem[] {
-    const rows = this.activeRows();
-    const tagMap = this.tagsOf(rows.map((r) => r.id));
+  async list(
+    filter: { type?: KnowledgeType; tag?: string; category?: string; projectId?: string; learningPathId?: string } = {},
+  ): Promise<KnowledgeItem[]> {
+    const rows = await this.activeRows();
+    const tagMap = await this.tagsOf(rows.map((r) => r.id));
     const tag = filter.tag ? normTag(filter.tag) : undefined;
     return rows
       .map((r) => ({ ...r, tags: tagMap.get(r.id) ?? [] }))
@@ -102,13 +98,13 @@ export class KnowledgeService {
   }
 
   async update(idPrefix: string, patch: Partial<Omit<KnowledgeInput, 'url'>>): Promise<KnowledgeItem> {
-    const item = this.get(idPrefix);
+    const item = await this.get(idPrefix);
     const title = patch.title?.trim() || item.title;
     const body = patch.body?.trim() ?? item.body;
     const textChanged = title !== item.title || body !== item.body;
     const vector = textChanged ? await tryEmbed(this.embedder, `${title}\n${body}`, 'document', this.logger) : undefined;
-    this.db.transaction(() => {
-      this.db
+    await this.db.transaction(async () => {
+      await this.db
         .update(knowledgeItems)
         .set({
           title,
@@ -120,89 +116,87 @@ export class KnowledgeService {
           ...(textChanged ? { embedding: vector ? toBlob(vector) : null, embeddingModel: vector ? (this.embedder?.model ?? null) : null } : {}),
           updatedAt: this.clock.now().toISOString(),
         })
-        .where(eq(knowledgeItems.id, item.id))
-        .run();
-      if (patch.tags) this.setTags(item.id, patch.tags);
+        .where(eq(knowledgeItems.id, item.id));
+      if (patch.tags) await this.setTags(item.id, patch.tags);
     });
     return this.get(item.id);
   }
 
-  delete(idPrefix: string): KnowledgeItem {
-    const item = this.get(idPrefix);
-    this.db.update(knowledgeItems).set({ deletedAt: this.clock.now().toISOString() }).where(eq(knowledgeItems.id, item.id)).run();
+  async delete(idPrefix: string): Promise<KnowledgeItem> {
+    const item = await this.get(idPrefix);
+    await this.db.update(knowledgeItems).set({ deletedAt: this.clock.now().toISOString() }).where(eq(knowledgeItems.id, item.id));
     return item;
   }
 
-  allTags(): { name: string; count: number }[] {
+  async allTags(): Promise<{ name: string; count: number }[]> {
     const counts = new Map<string, number>();
-    for (const item of this.list()) for (const t of item.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+    for (const item of await this.list()) for (const t of item.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
     return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
 
-  /** Hybrid search: full-text (bm25) and semantic rankings merged by reciprocal rank fusion. */
+  /** Hybrid search: full-text (ts_rank, title weighted over body) and semantic rankings merged by reciprocal rank fusion. */
   async search(query: string, limit = 8): Promise<KnowledgeItem[]> {
     const scores = new Map<string, number>();
     const add = (ids: string[]) => ids.forEach((id, rank) => scores.set(id, (scores.get(id) ?? 0) + 1 / (RRF_K + rank + 1)));
 
-    const fts = ftsQuery(query);
-    if (fts) {
-      const rows = this.db.$client
-        .prepare(
-          `select k.id from knowledge_fts f join knowledge_items k on k.rowid = f.rowid
-           where knowledge_fts match ? and k.deleted_at is null order by bm25(knowledge_fts, 3.0, 1.0) limit 20`,
-        )
-        .all(fts) as { id: string }[];
+    const tsQuery = searchQuery(query);
+    if (tsQuery) {
+      // `search` is a generated tsvector column (drizzle/0001_knowledge_search.sql), not mapped in the schema.
+      const q = sql`to_tsquery('simple', ${tsQuery})`;
+      const rows = await this.db
+        .select({ id: knowledgeItems.id })
+        .from(knowledgeItems)
+        .where(and(isNull(knowledgeItems.deletedAt), sql`search @@ ${q}`))
+        .orderBy(desc(sql`ts_rank(search, ${q})`))
+        .limit(20);
       add(rows.map((r) => r.id));
     }
     const vector = await tryEmbed(this.embedder, query, 'query', this.logger);
     if (vector && this.embedder) {
-      const ranked = rankBySimilarity(vector, this.embedder.model, this.activeRows()).filter((r) => r.score > 0.3);
+      const ranked = rankBySimilarity(vector, this.embedder.model, await this.activeRows()).filter((r) => r.score > 0.3);
       add(ranked.slice(0, 20).map((r) => r.id));
     }
     const ids = [...scores].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([id]) => id);
-    const byId = new Map(this.list().map((i) => [i.id, i]));
+    const byId = new Map((await this.list()).map((i) => [i.id, i]));
     return ids.map((id) => byId.get(id)).filter((i): i is KnowledgeItem => i !== undefined);
   }
 
   async reindex(): Promise<number> {
     if (!this.embedder) return 0;
-    const missing = this.activeRows().filter((r) => r.embeddingModel !== this.embedder?.model);
+    const missing = (await this.activeRows()).filter((r) => r.embeddingModel !== this.embedder?.model);
     for (let i = 0; i < missing.length; i += 50) {
       const batch = missing.slice(i, i + 50);
       const vectors = await this.embedder.embed(batch.map((r) => `${r.title}\n${r.body}`), 'document');
-      batch.forEach((r, n) =>
-        this.db
+      for (const [n, r] of batch.entries())
+        await this.db
           .update(knowledgeItems)
           .set({ embedding: toBlob(vectors[n] as Float32Array), embeddingModel: this.embedder?.model ?? null })
-          .where(eq(knowledgeItems.id, r.id))
-          .run(),
-      );
+          .where(eq(knowledgeItems.id, r.id));
     }
     return missing.length;
   }
 
-  private activeRows() {
-    return this.db.select().from(knowledgeItems).where(isNull(knowledgeItems.deletedAt)).all();
+  private async activeRows() {
+    return this.db.select().from(knowledgeItems).where(isNull(knowledgeItems.deletedAt));
   }
 
-  private setTags(itemId: string, names: string[]): void {
-    this.db.delete(knowledgeTags).where(eq(knowledgeTags.itemId, itemId)).run();
+  private async setTags(itemId: string, names: string[]): Promise<void> {
+    await this.db.delete(knowledgeTags).where(eq(knowledgeTags.itemId, itemId));
     for (const name of new Set(names.map(normTag).filter(Boolean))) {
-      this.db.insert(tags).values({ id: newId(), name }).onConflictDoNothing({ target: tags.name }).run();
-      const tag = this.db.select().from(tags).where(eq(tags.name, name)).get();
-      if (tag) this.db.insert(knowledgeTags).values({ itemId, tagId: tag.id }).onConflictDoNothing().run();
+      await this.db.insert(tags).values({ id: newId(), name }).onConflictDoNothing({ target: tags.name });
+      const tag = await this.db.select().from(tags).where(eq(tags.name, name)).then(first);
+      if (tag) await this.db.insert(knowledgeTags).values({ itemId, tagId: tag.id }).onConflictDoNothing();
     }
   }
 
-  private tagsOf(ids: string[]): Map<string, string[]> {
+  private async tagsOf(ids: string[]): Promise<Map<string, string[]>> {
     const map = new Map<string, string[]>();
     if (ids.length === 0) return map;
-    const rows = this.db
+    const rows = await this.db
       .select({ itemId: knowledgeTags.itemId, name: tags.name })
       .from(knowledgeTags)
       .innerJoin(tags, eq(tags.id, knowledgeTags.tagId))
-      .where(inArray(knowledgeTags.itemId, ids))
-      .all();
+      .where(inArray(knowledgeTags.itemId, ids));
     for (const r of rows) map.set(r.itemId, [...(map.get(r.itemId) ?? []), r.name].sort());
     return map;
   }
