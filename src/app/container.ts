@@ -22,6 +22,8 @@ import { MemoryService } from '../modules/memory/service.js';
 import { memoryTools } from '../modules/memory/tools.js';
 import { KnowledgeService } from '../modules/knowledge/service.js';
 import { knowledgeTools } from '../modules/knowledge/tools.js';
+import { ProjectService } from '../modules/projects/service.js';
+import { projectTools } from '../modules/projects/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -72,6 +74,8 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   tools.register(...knowledgeTools(knowledge));
   scheduler.register('knowledge.reindex', async () => void (await knowledge.reindex()));
   scheduler.ensureRecurring({ type: 'knowledge.reindex', dedupeKey: 'knowledge.reindex', recurrence: { kind: 'daily', hour: 3, minute: 10 } });
+  const projects = new ProjectService(db, clock);
+  tools.register(...projectTools(projects, tz, clock));
 
   return {
     config,
@@ -96,6 +100,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     reminders,
     memory,
     knowledge,
+    projects,
   };
 }
 

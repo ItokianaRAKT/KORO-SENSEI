@@ -71,6 +71,13 @@
       "when": 1797839336694,
       "tag": "0009_knowledge_fts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797839501212,
+      "tag": "0010_projects",
+      "breakpoints": true
     }
   ]
 }

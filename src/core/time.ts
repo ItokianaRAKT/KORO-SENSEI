@@ -72,6 +72,16 @@ export class TimeZone {
     return this.parse(s);
   }
 
+  /** Due dates: a bare date (2026-12-31) means the end of that local day; other inputs as parseWhen. */
+  parseDue(input: string, now: Date): Date {
+    const s = input.trim();
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? this.atLocal(s, 23, 59) : this.parseWhen(s, now);
+  }
+
+  formatDate(at: Date): string {
+    return this.local(at).setLocale('fr').toFormat('ccc d LLL yyyy');
+  }
+
   format(at: Date): string {
     return this.local(at).setLocale('fr').toFormat("ccc d LLL yyyy 'à' HH:mm");
   }
