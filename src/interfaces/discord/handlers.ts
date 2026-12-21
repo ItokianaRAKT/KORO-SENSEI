@@ -1,6 +1,6 @@
 import type { Services } from '../../app/container.js';
 import { errorMessage, UserError } from '../../core/errors.js';
-import type { OutgoingMessage } from '../../runtime/notifier.js';
+import type { OutgoingMessage } from '../../runtime/notifications/notifier.js';
 import { isOwner } from '../../security/owner.js';
 import { commands } from './commands/index.js';
 import type { CommandOptions } from './commands/types.js';

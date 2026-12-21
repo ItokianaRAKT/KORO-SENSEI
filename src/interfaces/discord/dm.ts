@@ -1,6 +1,6 @@
 import type { Services } from '../../app/container.js';
 import { isOwner } from '../../security/owner.js';
-import type { OutgoingMessage } from '../../runtime/notifier.js';
+import type { OutgoingMessage } from '../../runtime/notifications/notifier.js';
 
 export const NOT_OWNER_REPLY = 'Kuro-sensei ne répond qu’à son propriétaire.';
 export const DM_CHANNEL = 'discord-dm';

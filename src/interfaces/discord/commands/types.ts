@@ -1,6 +1,6 @@
 import type { RESTPostAPIChatInputApplicationCommandsJSONBody } from 'discord.js';
 import type { Services } from '../../../app/container.js';
-import type { OutgoingMessage } from '../../../runtime/notifier.js';
+import type { OutgoingMessage } from '../../../runtime/notifications/notifier.js';
 
 /** The subset of interaction options commands read: easy to fake in tests. */
 export interface CommandOptions {

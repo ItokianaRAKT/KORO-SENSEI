@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { defineTool } from '../../ai/tools.js';
-import { fakeOptions } from '../../testing/discord.js';
+import { fakeOptions } from '../../testing/commands.js';
 import { createTestKit, OWNER_ID } from '../../testing/kit.js';
 import { handleDm, NOT_OWNER_REPLY } from './dm.js';
 import { confirmId, parseConfirmId, splitMessage, toDiscordPayloads } from './format.js';
