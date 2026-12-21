@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import { UserError } from './errors.js';
 
 /**
  * All wall-clock conversions live here. Storage is always ISO UTC;
@@ -45,8 +46,30 @@ export class TimeZone {
   /** Parses an ISO date-time; values without offset are read as local time. */
   parse(input: string): Date {
     const dt = DateTime.fromISO(input, { zone: this.zone, setZone: false });
-    if (!dt.isValid) throw new Error(`Date invalide : ${input} (format attendu ISO, ex. 2026-12-24T18:00)`);
+    if (!dt.isValid) throw new UserError(`Date invalide : ${input} (format attendu ISO, ex. 2026-12-24T18:00)`);
     return dt.toJSDate();
+  }
+
+  /**
+   * Owner-friendly date input: ISO local (2026-12-24T18:00), "HH:mm" (next occurrence),
+   * or a relative delay "+30m", "+2h", "+3d".
+   */
+  parseWhen(input: string, now: Date): Date {
+    const s = input.trim();
+    const rel = /^\+(\d+)\s*(m|min|h|d|j)$/i.exec(s);
+    if (rel) {
+      const n = Number(rel[1]);
+      const unit = (rel[2] as string).toLowerCase();
+      const ms = unit.startsWith('m') ? 60_000 : unit === 'h' ? 3_600_000 : 86_400_000;
+      return new Date(now.getTime() + n * ms);
+    }
+    const hm = /^(\d{1,2})[:h](\d{2})$/.exec(s);
+    if (hm) {
+      const [h, m] = [Number(hm[1]), Number(hm[2])];
+      if (h > 23 || m > 59) throw new UserError(`Heure invalide : ${input}`);
+      return this.nextAt(now, h, m);
+    }
+    return this.parse(s);
   }
 
   format(at: Date): string {
