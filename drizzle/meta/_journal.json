@@ -15,6 +15,13 @@
       "when": 1797838017508,
       "tag": "0001_security",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797838142261,
+      "tag": "0002_ai_calls",
+      "breakpoints": true
     }
   ]
 }
