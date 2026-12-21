@@ -32,5 +32,12 @@ Détails de sécurité :
 
 > ⚠️ **Mode « Testing »** de l'écran de consentement : Google fait expirer le jeton après 7 jours, et il faut alors reconnecter. Pour une connexion durable, passe l'application en « In production ». Pour un usage personnel avec ces scopes, Google affiche un avertissement « application non vérifiée » qu'il faut accepter. C'est **ta décision**.
 
+## Google Agenda (branche 23)
+- Agenda principal du compte, lu à la demande. Rien n'est copié en base.
+- `/agenda voir|ajouter|deplacer|supprimer`. Outils IA : `calendar_agenda` (lecture, automatique) ; `calendar_create`, `calendar_move`, `calendar_update` et `calendar_delete` (confirmation par défaut, réglable).
+- **Conflits** : chaque création ou déplacement signale les événements chevauchants. Une modification échoue si l'événement a changé entre-temps dans Google (etag, `If-Match`).
+- **Planning** : les événements avec horaire retirent leur créneau du temps libre. Les événements « journée entière » (fériés, anniversaires) ne bloquent rien. Si Google est indisponible, le plan est quand même produit et le signale.
+- Titres, lieux et descriptions sont transmis à l'IA balisés `<untrusted>`.
+
 ## Notion
 Il s'agit d'une intégration interne, avec le jeton `NOTION_TOKEN` : crée-la sur notion.so/profile/integrations, puis partage avec elle uniquement les pages et bases que Kuro peut voir. L'implémentation est prévue dans la branche 25.
