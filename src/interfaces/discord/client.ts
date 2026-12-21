@@ -1,6 +1,6 @@
 import { ChannelType, Client, Events, GatewayIntentBits, MessageFlags, Partials } from 'discord.js';
 import type { Services } from '../../app/container.js';
-import type { Notifier, OutgoingMessage } from '../../runtime/notifier.js';
+import type { Notifier, OutgoingMessage } from '../../runtime/notifications/notifier.js';
 import { handleDm } from './dm.js';
 import { toDiscordPayloads } from './format.js';
 import { handleButton, handleCommand } from './handlers.js';
@@ -12,10 +12,15 @@ export class DiscordNotifier implements Notifier {
     private readonly ownerId: string,
   ) {}
 
-  async send(message: OutgoingMessage): Promise<{ id: string }> {
+  async send(message: OutgoingMessage, idempotencyKey?: string): Promise<{ id: string }> {
     const user = await this.client.users.fetch(this.ownerId);
     let lastId = '';
-    for (const payload of toDiscordPayloads(message)) lastId = (await user.send(payload)).id;
+    for (const [i, payload] of toDiscordPayloads(message).entries()) {
+      // enforceNonce: Discord returns the existing message instead of posting a duplicate
+      // when the same nonce is reused within a few minutes (retry after a crash or timeout).
+      const nonce = idempotencyKey ? { nonce: `${idempotencyKey}-${i}`, enforceNonce: true } : {};
+      lastId = (await user.send({ ...payload, ...nonce })).id;
+    }
     return { id: lastId };
   }
 }

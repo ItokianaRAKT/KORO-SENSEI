@@ -17,7 +17,10 @@ const services = createServices({ config, db, clock: systemClock, logger, llm, e
 services.personality.get(); // logs a clear warning at startup when personality.txt is missing
 
 const discord = await startDiscord(services, config.DISCORD_TOKEN as string, config.DISCORD_OWNER_ID as string);
+services.notifications.attach(discord.notifier);
+services.notifications.recoverInterrupted();
 services.scheduler.start(); // after every job handler is registered
+void services.notifications.flush();
 
 let stopping = false;
 async function shutdown(signal: string) {
