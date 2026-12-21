@@ -4,3 +4,4 @@ export * from '../security/schema.js';
 export * from '../ai/schema.js';
 export * from '../runtime/jobs/schema.js';
 export * from '../runtime/notifications/schema.js';
+export * from '../modules/reminders/schema.js';
