@@ -14,6 +14,10 @@ export class SettingsService {
     return row ? (row.value as T) : fallback;
   }
 
+  delete(key: string): void {
+    this.db.delete(settings).where(eq(settings.key, key)).run();
+  }
+
   set(key: string, value: unknown): void {
     const updatedAt = this.clock.now().toISOString();
     this.db
