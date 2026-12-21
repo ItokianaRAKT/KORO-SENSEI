@@ -3,3 +3,4 @@ export * from './core-schema.js';
 export * from '../security/schema.js';
 export * from '../ai/schema.js';
 export * from '../runtime/jobs/schema.js';
+export * from '../runtime/notifications/schema.js';

@@ -6,6 +6,9 @@ export interface OutgoingMessage {
 }
 
 export interface Notifier {
-  /** Delivers a message; resolves with the transport's message id once accepted. */
-  send(message: OutgoingMessage): Promise<{ id: string }>;
+  /**
+   * Delivers a message; resolves with the transport's message id once accepted.
+   * `idempotencyKey`, when given, lets the transport drop a resend of the same message.
+   */
+  send(message: OutgoingMessage, idempotencyKey?: string): Promise<{ id: string }>;
 }

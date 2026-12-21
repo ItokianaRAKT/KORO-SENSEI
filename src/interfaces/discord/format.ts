@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
-import type { OutgoingMessage } from '../../runtime/notifier.js';
+import type { OutgoingMessage } from '../../runtime/notifications/notifier.js';
 
 const LIMIT = 2000;
 
