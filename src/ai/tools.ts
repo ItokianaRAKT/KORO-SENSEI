@@ -98,7 +98,8 @@ export class ToolRegistry {
     if (!tool) throw new UserError(`Outil inconnu : ${c.action}`);
     const parsed = tool.schema.parse(c.payload);
     const out = await this.run(tool, parsed, 'user');
-    return `Fait : ${c.summary}\n${out}`;
+    const failed = (JSON.parse(out) as { error?: unknown }).error;
+    return typeof failed === 'string' ? `Échec : ${c.summary}\n${failed}` : `Fait : ${c.summary}\n${out}`;
   }
 
   private async run(tool: Tool, args: unknown, actor: 'kuro' | 'user'): Promise<string> {
