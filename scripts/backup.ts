@@ -1,9 +1,6 @@
 import { loadConfig } from '../src/core/config.js';
 import { backupDatabase } from '../src/db/backup.js';
-import { openDatabase } from '../src/db/client.js';
 
 const config = loadConfig();
-const db = openDatabase(config.DATABASE_PATH, { migrate: false });
-const file = await backupDatabase(db, config.BACKUP_DIR, new Date());
-db.$client.close();
+const file = await backupDatabase(config.DATABASE_URL, config.BACKUP_DIR, new Date());
 console.log(`Backup written: ${file}`);
