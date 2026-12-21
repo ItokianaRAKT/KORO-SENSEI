@@ -29,7 +29,7 @@ const configSchema = z.object({
   /** Alternative to the file for hosts without persistent files: the owner's personality text itself. */
   PERSONALITY_TEXT: optional,
   /** When set, serves GET /healthz on this port (hosts that require an HTTP listener). */
-  PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  PORT: optional.pipe(z.coerce.number<string>().int().min(1).max(65535).optional()),
   /** Secrets at rest (integration tokens): 32 bytes, base64 (openssl rand -base64 32). */
   ENCRYPTION_KEY: optional,
   /** Former key, still accepted for decryption during a rotation. */

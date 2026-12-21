@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { loadConfig, requireKeys } from './config.js';
 
@@ -28,5 +30,13 @@ describe('timezone name', () => {
   it('Africa/Antananarivo is not an IANA zone; Indian/Antananarivo is', () => {
     expect(() => loadConfig({ TIMEZONE: 'Africa/Antananarivo' })).toThrow(/Indian\/Antananarivo/);
     expect(loadConfig({ TIMEZONE: 'Indian/Antananarivo' }).TIMEZONE).toBe('Indian/Antananarivo');
+  });
+
+  it('accepts .env.example copied as is (empty values mean unset)', () => {
+    const env = parseEnv(readFileSync(new URL('../../.env.example', import.meta.url), 'utf8'));
+    const c = loadConfig(env as NodeJS.ProcessEnv);
+    expect([c.PORT, c.DISCORD_TOKEN, c.TIMEZONE, c.DATABASE_URL]).toEqual([undefined, undefined, 'Indian/Antananarivo', 'pglite:./data/pglite']);
+    expect(loadConfig({ PORT: '8080' }).PORT).toBe(8080);
+    expect(() => loadConfig({ PORT: '0' })).toThrow(/PORT/);
   });
 });
