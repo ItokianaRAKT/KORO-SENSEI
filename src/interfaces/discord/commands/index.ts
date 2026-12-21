@@ -16,6 +16,7 @@ import { projectsCommand } from './projects.js';
 import { remindersCommand } from './reminders.js';
 import { researchCommand } from './research.js';
 import { resetCommand } from './reset.js';
+import { reviewsCommand } from './reviews.js';
 import { routinesCommand } from './routines.js';
 import { tasksCommand } from './tasks.js';
 import { watchCommand } from './watch.js';
@@ -30,4 +31,4 @@ const helpCommand: SlashCommand = {
     ].join('\n'),
 };
 
-export const commands: SlashCommand[] = [helpCommand, resetCommand, notificationsCommand, remindersCommand, memoryCommand, knowledgeCommand, projectsCommand, goalsCommand, tasksCommand, habitsCommand, commitmentsCommand, planningCommand, learningCommand, challengesCommand, researchCommand, watchCommand, decisionsCommand, calendarCommand, notionCommand, routinesCommand, integrationsCommand];
+export const commands: SlashCommand[] = [helpCommand, resetCommand, notificationsCommand, remindersCommand, memoryCommand, knowledgeCommand, projectsCommand, goalsCommand, tasksCommand, habitsCommand, commitmentsCommand, planningCommand, learningCommand, challengesCommand, researchCommand, watchCommand, decisionsCommand, calendarCommand, notionCommand, routinesCommand, reviewsCommand, integrationsCommand];
