@@ -52,7 +52,7 @@ export const integrationsCommand: SlashCommand = {
         : g.error
           ? `🔴 ${g.error} : \`/integrations connecter-google\``
           : '⚪ non connecté : `/integrations connecter-google`';
-    const notion = s.config.NOTION_TOKEN ? '🟢 jeton configuré (seules les pages partagées avec l’intégration sont visibles)' : '⚪ non configuré (NOTION_TOKEN, facultatif)';
+    const notion = s.notion.configured() ? '🟢 jeton configuré (seules les pages partagées avec l’intégration sont visibles)' : '⚪ non configuré (NOTION_TOKEN, facultatif)';
     return [`**Google Agenda / Tasks** : ${google}`, `**Notion** : ${notion}`].join('\n');
   },
 };
