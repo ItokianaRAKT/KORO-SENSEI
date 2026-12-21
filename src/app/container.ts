@@ -47,6 +47,7 @@ import { watchTools } from '../modules/watch/tools.js';
 import { DecisionService } from '../modules/decisions/service.js';
 import { decisionTools } from '../modules/decisions/tools.js';
 import { MonitoringService } from '../runtime/monitoring/service.js';
+import { RoutineService } from '../runtime/routines/service.js';
 import { GoogleCalendar } from '../integrations/google/calendar.js';
 import { GoogleTasks } from '../integrations/google/tasks.js';
 import { NotionApi } from '../integrations/notion/api.js';
@@ -168,6 +169,8 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     detectorDeps: { clock, tz, tasks, commitments, habits, projects, goals, learning, planning },
   });
   await monitoring.install();
+  const routines = new RoutineService({ clock, tz, logger, settings, scheduler, notifications, llm: trackedLlm, personality, tasks, habits, commitments, learning, calendar });
+  await routines.install();
 
   return {
     config,
@@ -209,6 +212,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     watch,
     decisions,
     monitoring,
+    routines,
   };
 }
 
