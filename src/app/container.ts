@@ -47,6 +47,9 @@ import { watchTools } from '../modules/watch/tools.js';
 import { DecisionService } from '../modules/decisions/service.js';
 import { decisionTools } from '../modules/decisions/tools.js';
 import { MonitoringService } from '../runtime/monitoring/service.js';
+import { GoogleAuth } from '../integrations/google/oauth.js';
+import { HttpClient, type FetchFn } from '../integrations/http.js';
+import { SecretBox } from '../security/secrets.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -56,10 +59,12 @@ export interface ContainerDeps {
   llm: LLM;
   embedder?: Embedder;
   search?: SearchProvider;
+  /** HTTP transport of the integrations (tests inject a fake). */
+  fetch?: FetchFn;
 }
 
 /** Composition root: builds every service once. Interfaces only call these services. */
-export async function createServices({ config, db, clock, logger, llm, embedder, search }: ContainerDeps) {
+export async function createServices({ config, db, clock, logger, llm, embedder, search, fetch: fetchFn }: ContainerDeps) {
   const tz = new TimeZone(config.TIMEZONE);
   const settings = new SettingsService(db, clock);
   const usage = new AiUsage(db, clock, tz, config.AI_DAILY_TOKEN_BUDGET);
@@ -72,6 +77,12 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
   const tools = new ToolRegistry(permissions, gate, confirmations, audit, logger);
   const conversations = new ConversationStore(db, clock);
   const inbox = new Inbox(db, clock);
+  const secrets = config.ENCRYPTION_KEY ? new SecretBox(config.ENCRYPTION_KEY, config.ENCRYPTION_KEY_PREVIOUS) : undefined;
+  const googleConfig =
+    config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET
+      ? { clientId: config.GOOGLE_CLIENT_ID, clientSecret: config.GOOGLE_CLIENT_SECRET, redirectUri: config.GOOGLE_REDIRECT_URI }
+      : undefined;
+  const google = new GoogleAuth(db, clock, new HttpClient('Google', { fetch: fetchFn }), audit, googleConfig, secrets);
   const scheduler = new Scheduler(db, clock, tz, logger);
   const notifications = new NotificationService(db, clock, settings, logger);
   scheduler.register('notifications.flush', async () => void (await notifications.flush()));
@@ -151,6 +162,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     tools,
     conversations,
     inbox,
+    google,
     personality,
     orchestrator,
     scheduler,

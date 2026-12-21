@@ -27,5 +27,5 @@ Statut : accepté (21/12/2026). Implémentation dans les branches 22 à 25. Aucu
 
 ## Points à vérifier à l'implémentation
 - **Google, mode « Testing »** : les jetons de rafraîchissement expirent après 7 jours. Pour un usage durable, il faut passer l'application en « In production » ; Google affiche alors un avertissement « application non vérifiée » pour un usage personnel. C'est une décision du propriétaire.
-- **Redirection OAuth** : un rappel HTTP sur le même port que `/healthz` exige une URL publique (`PUBLIC_BASE_URL`). Sans URL publique, le repli consiste à coller le code de redirection dans une commande Discord.
+- **Redirection OAuth (décidé en branche 22)** : redirection locale `http://127.0.0.1:53682/` (client Google « Desktop app »). Le propriétaire colle l'adresse obtenue dans `/integrations code`. Aucune URL publique ni port entrant n'est nécessaire, quel que soit l'hébergeur.
 - **Notion** : version d'API `2025-09-03` (les « data sources » remplacent `/databases`). Environ 3 requêtes/s par intégration, plus une limite par espace de travail.

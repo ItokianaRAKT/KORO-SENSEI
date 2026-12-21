@@ -30,6 +30,17 @@ const configSchema = z.object({
   PERSONALITY_TEXT: optional,
   /** When set, serves GET /healthz on this port (hosts that require an HTTP listener). */
   PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  /** Secrets at rest (integration tokens): 32 bytes, base64 (openssl rand -base64 32). */
+  ENCRYPTION_KEY: optional,
+  /** Former key, still accepted for decryption during a rotation. */
+  ENCRYPTION_KEY_PREVIOUS: optional,
+  /** Google OAuth client (Calendar, Tasks). */
+  GOOGLE_CLIENT_ID: optional,
+  GOOGLE_CLIENT_SECRET: optional,
+  /** Must match a redirect URI of the OAuth client. Default: loopback, the owner pastes the resulting address. */
+  GOOGLE_REDIRECT_URI: z.string().url().default('http://127.0.0.1:53682/'),
+  /** Notion internal integration token (optional): Kuro only sees pages shared with that integration. */
+  NOTION_TOKEN: optional,
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
 
