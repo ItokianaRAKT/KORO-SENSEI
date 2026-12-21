@@ -34,6 +34,8 @@ export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string
     llm: fakeLlm,
     embedder: fakeEmbedder,
   });
+  // Scripted LLM tests must opt in: extraction would consume scripted steps.
+  services.memory.setAutoExtract(false);
   const notifier = new FakeNotifier();
   services.notifications.attach(notifier);
   /** Advances the fake clock and runs due jobs and notifications. */

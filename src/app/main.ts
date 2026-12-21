@@ -28,6 +28,7 @@ async function shutdown(signal: string) {
   stopping = true;
   logger.info({ signal }, 'Shutting down');
   await services.scheduler.stop(); // waits for the job in progress
+  await services.orchestrator.idle(); // background memory extraction
   await discord.stop();
   db.$client.close();
   process.exit(0);

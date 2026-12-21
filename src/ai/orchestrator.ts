@@ -14,6 +14,8 @@ export interface TurnResult {
 
 /** Extra system context computed per message (e.g. relevant memories). */
 export type ContextProvider = (userText: string) => Promise<string | undefined>;
+/** Background work after a successful turn (e.g. memory extraction). Never delays the reply. */
+export type TurnListener = (userText: string, conversationId: string) => Promise<unknown>;
 
 const MAX_STEPS = 8;
 
@@ -30,6 +32,8 @@ export function baseInstructions(localNow: string, zone: string): string {
 
 export class Orchestrator {
   private readonly contextProviders: ContextProvider[] = [];
+  private readonly turnListeners: TurnListener[] = [];
+  private readonly background = new Set<Promise<unknown>>();
 
   constructor(
     private readonly deps: {
@@ -47,11 +51,32 @@ export class Orchestrator {
     this.contextProviders.push(p);
   }
 
+  addTurnListener(l: TurnListener): void {
+    this.turnListeners.push(l);
+  }
+
+  /** Resolves once background turn work has finished (tests, shutdown). */
+  async idle(): Promise<void> {
+    while (this.background.size > 0) await Promise.allSettled([...this.background]);
+  }
+
+  private afterTurn(userText: string, conversationId: string): void {
+    for (const l of this.turnListeners) {
+      const p = l(userText, conversationId)
+        .catch((err: unknown) => this.deps.logger.warn({ err }, 'Turn listener failed'))
+        .finally(() => this.background.delete(p));
+      this.background.add(p);
+    }
+  }
+
   async systemPrompt(userText: string): Promise<string> {
     const { tz, clock, personality } = this.deps;
     const parts = [baseInstructions(tz.format(clock.now()), tz.zone)];
     for (const p of this.contextProviders) {
-      const extra = await p(userText);
+      const extra = await p(userText).catch((err: unknown) => {
+        this.deps.logger.warn({ err }, 'Context provider failed');
+        return undefined;
+      });
       if (extra) parts.push(extra);
     }
     const persona = personality.get();
@@ -76,7 +101,10 @@ export class Orchestrator {
         const assistant: ChatMessage = { role: 'assistant', content: res.text, toolCalls: res.toolCalls };
         store.append(conversationId, assistant);
         turn.push(assistant);
-        if (res.toolCalls.length === 0) return { reply: res.text || '…', confirmations };
+        if (res.toolCalls.length === 0) {
+          this.afterTurn(text, conversationId);
+          return { reply: res.text || '…', confirmations };
+        }
         for (const call of res.toolCalls) {
           const outcome = await tools.execute(call);
           if (outcome.confirmation) confirmations.push(outcome.confirmation);
