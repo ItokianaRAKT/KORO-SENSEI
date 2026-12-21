@@ -43,6 +43,12 @@ describe('TimeZone', () => {
     expect(() => tz.parseWhen('25:00', now)).toThrow(/invalide/);
   });
 
+  it('parseDue treats a bare date as the end of the local day', () => {
+    const now = new Date('2026-12-21T05:00:00Z');
+    expect(tz.parseDue('2026-12-31', now).toISOString()).toBe('2026-12-31T20:59:00.000Z');
+    expect(tz.parseDue('+2h', now).toISOString()).toBe('2026-12-21T07:00:00.000Z');
+  });
+
   it('handles DST zones correctly', () => {
     const paris = new TimeZone('Europe/Paris');
     expect(paris.atLocal('2026-07-01', 7).toISOString()).toBe('2026-07-01T05:00:00.000Z');
