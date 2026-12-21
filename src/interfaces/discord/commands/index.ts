@@ -1,4 +1,5 @@
 import { SlashCommandBuilder } from 'discord.js';
+import { commitmentsCommand } from './commitments.js';
 import { goalsCommand } from './goals.js';
 import { habitsCommand } from './habits.js';
 import { knowledgeCommand } from './knowledge.js';
@@ -19,4 +20,4 @@ const helpCommand: SlashCommand = {
     ].join('\n'),
 };
 
-export const commands: SlashCommand[] = [helpCommand, resetCommand, notificationsCommand, remindersCommand, memoryCommand, knowledgeCommand, projectsCommand, goalsCommand, tasksCommand, habitsCommand];
+export const commands: SlashCommand[] = [helpCommand, resetCommand, notificationsCommand, remindersCommand, memoryCommand, knowledgeCommand, projectsCommand, goalsCommand, tasksCommand, habitsCommand, commitmentsCommand];
