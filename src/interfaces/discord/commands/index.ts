@@ -1,6 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { autonomyCommand } from './autonomy.js';
 import { calendarCommand } from './calendar.js';
+import { dashboardCommand } from './dashboard.js';
 import { challengesCommand } from './challenges.js';
 import { commitmentsCommand } from './commitments.js';
 import { decisionsCommand } from './decisions.js';
@@ -32,4 +33,4 @@ const helpCommand: SlashCommand = {
     ].join('\n'),
 };
 
-export const commands: SlashCommand[] = [helpCommand, resetCommand, notificationsCommand, remindersCommand, memoryCommand, knowledgeCommand, projectsCommand, goalsCommand, tasksCommand, habitsCommand, commitmentsCommand, planningCommand, learningCommand, challengesCommand, researchCommand, watchCommand, decisionsCommand, calendarCommand, notionCommand, routinesCommand, reviewsCommand, autonomyCommand, integrationsCommand];
+export const commands: SlashCommand[] = [helpCommand, resetCommand, notificationsCommand, remindersCommand, memoryCommand, knowledgeCommand, projectsCommand, goalsCommand, tasksCommand, habitsCommand, commitmentsCommand, planningCommand, learningCommand, challengesCommand, researchCommand, watchCommand, decisionsCommand, calendarCommand, notionCommand, routinesCommand, reviewsCommand, autonomyCommand, dashboardCommand, integrationsCommand];
