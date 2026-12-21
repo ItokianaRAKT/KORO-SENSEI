@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { fakeOptions } from '../../../testing/commands.js';
 import { createTestKit, OWNER_ID } from '../../../testing/kit.js';
-import { FakeNotifier } from '../../../testing/notifier.js';
 import { handleCommand } from '../handlers.js';
 
 describe('/notifications', () => {
   it('shows history and toggles pause', async () => {
     const k = createTestKit();
-    k.notifications.attach(new FakeNotifier());
     k.notifications.enqueue({ dedupeKey: 'x', kind: 'reminder', content: 'Appeler maman' });
     await k.notifications.flush();
     expect((await handleCommand('notifications', OWNER_ID, fakeOptions('historique'), k)).content).toMatch(/✅ .* reminder · Appeler maman/);

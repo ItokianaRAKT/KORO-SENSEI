@@ -7,6 +7,7 @@ import { loadConfig } from '../core/config.js';
 import { silentLogger } from '../core/logger.js';
 import { FakeEmbedder, FakeLLM } from './ai.js';
 import { createTestDb } from './db.js';
+import { FakeNotifier } from './notifier.js';
 
 export const OWNER_ID = 'owner-1';
 
@@ -14,7 +15,7 @@ export const OWNER_ID = 'owner-1';
  * Real composition root on an in-memory database, with fake AI and clock.
  * Starts at 2026-12-21 08:00 local (Indian/Antananarivo) by default.
  */
-export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string, string> = {}) {
+export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string, string> = {}, db = createTestDb()) {
   const config = loadConfig({
     DISCORD_OWNER_ID: OWNER_ID,
     TIMEZONE: 'Indian/Antananarivo',
@@ -27,13 +28,21 @@ export function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<string
   const fakeEmbedder = new FakeEmbedder();
   const services = createServices({
     config,
-    db: createTestDb(),
+    db,
     clock,
     logger: silentLogger,
     llm: fakeLlm,
     embedder: fakeEmbedder,
   });
-  return { ...services, clock, ai: fakeLlm, fakeEmbedder, store: services.conversations };
+  const notifier = new FakeNotifier();
+  services.notifications.attach(notifier);
+  /** Advances the fake clock and runs due jobs and notifications. */
+  const advance = async (ms: number) => {
+    clock.advance(ms);
+    await services.scheduler.tick();
+    await services.notifications.flush();
+  };
+  return { ...services, clock, ai: fakeLlm, fakeEmbedder, notifier, advance, store: services.conversations };
 }
 
 export type TestKit = ReturnType<typeof createTestKit>;

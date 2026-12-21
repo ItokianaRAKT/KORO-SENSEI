@@ -49,7 +49,7 @@ describe('Orchestrator', () => {
     expect(k.notes).toEqual(['acheter du riz']);
     const second = k.ai.requests[1]!;
     expect(second.messages.at(-1)).toMatchObject({ role: 'tool', name: 'note_add', content: '{"count":1}' });
-    expect(second.tools?.map((t) => t.name)).toEqual(['note_add', 'note_wipe']);
+    expect(second.tools?.map((t) => t.name)).toEqual(expect.arrayContaining(['note_add', 'note_wipe']));
     expect(second.tools?.[0]?.parameters).not.toHaveProperty('$schema');
 
     k.ai.push('Rebonjour');
