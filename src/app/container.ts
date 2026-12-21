@@ -34,6 +34,8 @@ import { CommitmentService } from '../modules/commitments/service.js';
 import { commitmentTools } from '../modules/commitments/tools.js';
 import { PlanningService } from '../modules/planning/service.js';
 import { planningTools } from '../modules/planning/tools.js';
+import { LearningService } from '../modules/learning/service.js';
+import { learningTools } from '../modules/learning/tools.js';
 
 export interface ContainerDeps {
   config: Config;
@@ -95,6 +97,8 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
   tools.register(...commitmentTools(commitments, tz, clock));
   const planning = new PlanningService(db, clock, tz, tasks, commitments, reminders);
   tools.register(...planningTools(planning, tz, clock));
+  const learning = new LearningService(db, clock, trackedLlm);
+  tools.register(...learningTools(learning));
 
   return {
     config,
@@ -125,6 +129,7 @@ export function createServices({ config, db, clock, logger, llm, embedder }: Con
     habits,
     commitments,
     planning,
+    learning,
   };
 }
 

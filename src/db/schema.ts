@@ -13,3 +13,4 @@ export * from '../modules/tasks/schema.js';
 export * from '../modules/habits/schema.js';
 export * from '../modules/commitments/schema.js';
 export * from '../modules/planning/schema.js';
+export * from '../modules/learning/schema.js';
