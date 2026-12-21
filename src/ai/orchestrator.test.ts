@@ -83,6 +83,16 @@ describe('Orchestrator', () => {
     await expect(k.tools.executeConfirmed(id, true)).rejects.toThrow(/déjà traitée/);
   });
 
+  it('reports a failed confirmed action as a failure, not as done', async () => {
+    const k = await createTestKit();
+    k.ai.push({ toolCalls: [{ name: 'calendar_create', args: { title: 'Réunion', start: '2026-12-22T08:00', end: '2026-12-22T09:00' } }] }, 'À confirmer.');
+    k.fakeCalendar.create = async () => {
+      throw new UserError('Google : non configuré');
+    };
+    const r = await k.orchestrator.handle('dm', 'réunion demain 8h');
+    expect(await k.tools.executeConfirmed(r.confirmations[0]!.id, true)).toBe('Échec : Créer l’événement « Réunion » (2026-12-22T08:00 → 2026-12-22T09:00)\nGoogle : non configuré');
+  });
+
   it('never executes propose-level tools', async () => {
     const k = await kitWithNotes();
     await k.permissions.set('note.add', 'propose');
