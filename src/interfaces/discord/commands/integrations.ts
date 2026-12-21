@@ -13,6 +13,7 @@ export const integrationsCommand: SlashCommand = {
         .setDescription('Terminer la connexion Google')
         .addStringOption((o) => o.setName('adresse').setDescription('Adresse de la page de redirection (contient code=)').setRequired(true)),
     )
+    .addSubcommand((s) => s.setName('synchroniser').setDescription('Synchroniser maintenant les tâches avec Google Tasks'))
     .addSubcommand((s) => s.setName('deconnecter-google').setDescription('Révoquer l’accès de Kuro à Google')),
   async run(o, s) {
     const sub = o.getSubcommand(false);
@@ -29,9 +30,18 @@ export const integrationsCommand: SlashCommand = {
       const st = await s.google.complete(o.getString('adresse') ?? '');
       return `✅ Google connecté.${st.error ? ` ⚠️ ${st.error}` : ''}`;
     }
+    if (sub === 'synchroniser') {
+      const r = await s.taskSync.sync();
+      if (!r) return 'Google Tasks n’est pas connecté : `/integrations connecter-google`.';
+      return [
+        `🔄 Google Tasks synchronisé (liste « Kuro-sensei ») : ${r.pulled.created} importée(s), ${r.pulled.updated + r.pulled.closed} mise(s) à jour depuis Google, ${r.pushed.created} envoyée(s), ${r.pushed.updated + r.pushed.removed} mise(s) à jour vers Google.`,
+        ...r.skipped.map((x) => `⚠️ ${x}`),
+      ].join('\n');
+    }
     if (sub === 'deconnecter-google') {
       const st = await s.google.status();
       if (!st.connected && !st.error) return 'Google n’est pas connecté.';
+      await s.taskSync.reset(); // a later connection may target another account
       return (await s.google.disconnect()) ? '🔌 Google déconnecté et accès révoqué.' : '🔌 Identifiants supprimés (révocation non confirmée par Google : vérifie dans ton compte Google).';
     }
     const g = await s.google.status();

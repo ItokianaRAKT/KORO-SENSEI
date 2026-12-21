@@ -13,6 +13,8 @@ describe('/integrations', () => {
     k.fakeFetch.push({ json: { access_token: 'a', expires_in: 3600, refresh_token: 'r', scope: 'https://www.googleapis.com/auth/tasks' } });
     expect(await run('code', { adresse: `http://127.0.0.1:53682/?state=${state}&code=x` })).toMatch(/✅ Google connecté\. ⚠️ autorisations non accordées : .*calendar\.events/);
     expect(await run('etat')).toMatch(/🟢 connecté depuis/);
+    await k.tasks.create({ title: 'Exportée' });
+    expect(await run('synchroniser')).toMatch(/🔄 Google Tasks synchronisé .* 0 importée\(s\), 0 mise\(s\) à jour depuis Google, 1 envoyée\(s\)/);
     k.fakeFetch.push({ json: {} });
     expect(await run('deconnecter-google')).toBe('🔌 Google déconnecté et accès révoqué.');
     expect(await run('deconnecter-google')).toBe('Google n’est pas connecté.');
