@@ -49,6 +49,7 @@ export class RoutineService {
       notifications: NotificationService;
       llm: LLM;
       personality: PersonalitySource;
+      ownerProfile?: string;
       tasks: TaskService;
       habits: HabitService;
       commitments: CommitmentService;
@@ -172,6 +173,7 @@ export class RoutineService {
       const res = await this.d.llm.complete({
         purpose: 'summary',
         system: [
+          this.d.ownerProfile ?? '',
           this.d.personality.get() ?? '',
           kind === 'briefing'
             ? 'Briefing du matin : à partir des faits ci-dessous, propose LA priorité du jour et un conseil concret. 3 lignes maximum, en français, sans répéter la liste.'

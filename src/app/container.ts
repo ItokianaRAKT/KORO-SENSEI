@@ -124,6 +124,9 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     logger,
   });
 
+  const ownerProfile = config.OWNER_PROFILE && `## Profil du propriétaire (fourni par lui)\n${config.OWNER_PROFILE}`;
+  if (ownerProfile) orchestrator.addContextProvider(async () => ownerProfile);
+
   const memory = new MemoryService(db, clock, settings, trackedLlm, trackedEmbedder, logger);
   tools.register(...memoryTools(memory));
   orchestrator.addContextProvider((text) => memory.contextFor(text));
@@ -176,7 +179,7 @@ export async function createServices({ config, db, clock, logger, llm, embedder,
     autonomy,
   });
   await monitoring.install();
-  const routines = new RoutineService({ clock, tz, logger, settings, scheduler, notifications, llm: trackedLlm, personality, tasks, habits, commitments, learning, calendar, autonomy });
+  const routines = new RoutineService({ clock, tz, logger, settings, scheduler, notifications, llm: trackedLlm, personality, ownerProfile, tasks, habits, commitments, learning, calendar, autonomy });
   await routines.install();
   const reviews = new ReviewService(db, clock, tz, trackedLlm, logger, { tasks, habits, goals, projects }, notifications, scheduler, autonomy);
   await reviews.install(scheduler);
