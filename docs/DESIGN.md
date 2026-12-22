@@ -88,7 +88,7 @@ koro-sensei/
 ├─ tests/integration/
 ├─ docs/              DESIGN.md, setup.md, discord.md, capabilities.md,
 │                     commands.md, autonomy.md, maintenance.md, validation/
-├─ personality.txt    (gitignoré, fourni par le propriétaire)
+├─ personality.txt    (suivi par Git, écrit par le propriétaire, sans information personnelle)
 ├─ .env.example  .gitignore  package.json  tsconfig.json  eslint.config.js
 └─ vitest.config.ts  drizzle.config.ts
 ```
