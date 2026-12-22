@@ -4,7 +4,7 @@ import type { PermissionService } from './permissions.js';
 
 export type GateDecision =
   | { kind: 'allowed' }
-  | { kind: 'suggest_only' } // level `propose`: Kuro may describe the action, never perform it
+  | { kind: 'suggest_only' } // level `propose`: Koro may describe the action, never perform it
   | { kind: 'needs_confirmation'; confirmation: PendingConfirmation };
 
 export interface GateRequest {
@@ -14,7 +14,7 @@ export interface GateRequest {
   payload: unknown;
 }
 
-/** Single checkpoint for every action Kuro initiates (AI tools, proactive initiatives). */
+/** Single checkpoint for every action Koro initiates (AI tools, proactive initiatives). */
 export class ActionGate {
   constructor(
     private readonly permissions: PermissionService,
@@ -24,7 +24,7 @@ export class ActionGate {
 
   async request(req: GateRequest): Promise<GateDecision> {
     const level = await this.permissions.level(req.capability);
-    const base = { actor: 'kuro' as const, action: req.action, capability: req.capability, payload: req.payload };
+    const base = { actor: 'koro' as const, action: req.action, capability: req.capability, payload: req.payload };
     if (level === 'auto') return { kind: 'allowed' };
     if (level === 'propose') {
       await this.audit.record({ ...base, result: 'denied' });

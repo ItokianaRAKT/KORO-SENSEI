@@ -215,7 +215,7 @@ function toValues(props: { name: string; type: string; options?: string[] }[], v
         out[name] = { [p.type]: value || null };
         break;
       default:
-        throw new IntegrationError('Notion', 'invalid', `${name} : type ${p.type} non modifiable par Kuro`);
+        throw new IntegrationError('Notion', 'invalid', `${name} : type ${p.type} non modifiable par Koro`);
     }
   }
   return out;

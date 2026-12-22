@@ -10,7 +10,7 @@ import { startHealthServer } from './health.js';
 
 const config = loadConfig();
 const logger = createLogger(config.LOG_LEVEL);
-requireKeys(config, ['DISCORD_TOKEN', 'DISCORD_OWNER_ID', 'GEMINI_API_KEY'], 'Kuro-sensei');
+requireKeys(config, ['DISCORD_TOKEN', 'DISCORD_OWNER_ID', 'GEMINI_API_KEY'], 'Koro-sensei');
 
 const database = await openDatabase(config.DATABASE_URL);
 if (database.driver === 'pglite')
@@ -42,4 +42,4 @@ async function shutdown(signal: string) {
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
-logger.info({ timezone: config.TIMEZONE, model: config.GEMINI_MODEL, database: database.driver }, 'Kuro-sensei started');
+logger.info({ timezone: config.TIMEZONE, model: config.GEMINI_MODEL, database: database.driver }, 'Koro-sensei started');

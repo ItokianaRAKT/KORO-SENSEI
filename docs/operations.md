@@ -1,6 +1,6 @@
 # Exploitation
 
-## Ce dont Kuro a besoin pour tourner en continu (ADR 0005)
+## Ce dont Koro a besoin pour tourner en continu (ADR 0005)
 - **Un processus Node.js 24 permanent**, à cause de la connexion au Gateway Discord. Une plateforme uniquement « serverless », sans processus permanent, ne convient pas. Il faut environ 256 Mo de RAM, sans disque persistant.
 - **Une base PostgreSQL ≥ 13** (`DATABASE_URL=postgres://…?sslmode=require`), sans extension. Le planificateur interroge la base toutes les 30 s au plus : une offre facturée au temps actif, avec mise en veille, ne s'endormira jamais.
 - **Toute la configuration par variables d'environnement** (`.env.example`). `PERSONALITY_TEXT` remplace le fichier si l'hôte n'a pas de fichiers persistants.
@@ -21,9 +21,9 @@
 - Garde `ENCRYPTION_KEY` en lieu sûr : sans elle, les jetons Google sauvegardés sont illisibles (il suffit alors de reconnecter Google).
 
 ## Coûts d'IA
-Plafond strict : `AI_DAILY_TOKEN_BUDGET` (2 M de jetons par jour par défaut ; 0 = sans plafond). Au-delà, Kuro le signale et n'appelle plus l'IA jusqu'au lendemain. `/dashboard` affiche la consommation du jour.
+Plafond strict : `AI_DAILY_TOKEN_BUDGET` (2 M de jetons par jour par défaut ; 0 = sans plafond). Au-delà, Koro le signale et n'appelle plus l'IA jusqu'au lendemain. `/dashboard` affiche la consommation du jour.
 
-Appels faits par Kuro de lui-même, en plus de tes conversations :
+Appels faits par Koro de lui-même, en plus de tes conversations :
 
 | Source | Appels |
 |---|---|

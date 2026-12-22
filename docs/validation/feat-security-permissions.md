@@ -21,14 +21,14 @@ Date : 2026-12-21 10:27 EAT · base : `develop` (c6d2a73)
 
 ## Périmètre
 
-Vérification propriétaire, permissions par capacité (`auto | propose | confirm`), journal d'audit, confirmations en attente, et `ActionGate`, point de contrôle unique de toute action initiée par Kuro.
+Vérification propriétaire, permissions par capacité (`auto | propose | confirm`), journal d'audit, confirmations en attente, et `ActionGate`, point de contrôle unique de toute action initiée par Koro.
 
 ## Décisions
 
 - Chaque module **déclare** ses capacités avec un niveau par défaut (`register`). Une capacité inconnue vaut `confirm` (sûr par défaut).
 - Sémantique des niveaux :
-  - `auto` : Kuro agit ;
-  - `propose` : Kuro peut seulement suggérer, il ne peut pas exécuter l'action, même après accord (le propriétaire agit lui-même ou relève le niveau) ;
+  - `auto` : Koro agit ;
+  - `propose` : Koro peut seulement suggérer, il ne peut pas exécuter l'action, même après accord (le propriétaire agit lui-même ou relève le niveau) ;
   - `confirm` : une confirmation en attente est créée et l'action n'est exécutée qu'après un « oui » explicite.
 - Les commandes slash tapées par le propriétaire sont des actions de l'utilisateur : elles ne passent pas par la passerelle, mais elles sont auditées par les modules.
 - La résolution d'une confirmation est atomique (`UPDATE … WHERE status='pending' RETURNING`) : un double clic ne l'exécute qu'une fois. Expiration par défaut : 24 h.

@@ -7,8 +7,8 @@ Statut : accepté (21/12/2026). Implémentation dans les branches 22 à 25. Aucu
   - `CalendarPort` : lister les événements et créneaux occupés d'une période ; créer, modifier, déplacer, supprimer un événement ;
   - `TaskListPort` : lister (avec pagination et `updatedMin`), créer, modifier, terminer, rouvrir, supprimer ;
   - `NotionPort` : rechercher, lire une page (contenu et propriétés), créer et modifier une page, interroger une source de données, créer et modifier des entrées.
-- **Propriété des données.** Kuro reste la source de vérité de ses données internes. On ne copie pas les données externes :
-  - Calendar est lu à la demande ; seuls les identifiants des événements créés par Kuro sont gardés ;
+- **Propriété des données.** Koro reste la source de vérité de ses données internes. On ne copie pas les données externes :
+  - Calendar est lu à la demande ; seuls les identifiants des événements créés par Koro sont gardés ;
   - Notion est lu à la demande ; seuls des liens vers les pages sont gardés.
   - Google Tasks est la seule exception : une table `external_links` (`entity`, `entity_id`, `provider`, `external_id`, `etag`, `remote_updated_at`, `synced_at`) fait correspondre les tâches internes et une liste Google dédiée. Une réconciliation périodique lit les changements distants (`updatedMin`), applique le plus récent des deux côtés (l'etag détecte les conflits) et propage terminées, rouvertes et supprimées.
 - **Authentification.**
@@ -23,7 +23,7 @@ Statut : accepté (21/12/2026). Implémentation dans les branches 22 à 25. Aucu
 - **Sécurité** :
   - tout contenu externe (Notion, descriptions d'événements, notes de tâches) est encadré `<untrusted>` avant d'entrer dans un prompt ;
   - les écritures externes passent par l'`ActionGate` : niveau `confirm` par défaut pour toute écriture ou suppression externe (agenda, Notion ; Google Tasks suit les tâches internes), réglable par le propriétaire ;
-  - Kuro fonctionne sans aucune intégration connectée.
+  - Koro fonctionne sans aucune intégration connectée.
 
 ## Points à vérifier à l'implémentation
 - **Google, mode « Testing »** : les jetons de rafraîchissement expirent après 7 jours. Pour un usage durable, il faut passer l'application en « In production » ; Google affiche alors un avertissement « application non vérifiée » pour un usage personnel. C'est une décision du propriétaire.

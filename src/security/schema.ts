@@ -15,7 +15,7 @@ export const auditLog = pgTable(
   {
     id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
     at: text('at').notNull(),
-    actor: text('actor', { enum: ['user', 'kuro', 'system'] }).notNull(),
+    actor: text('actor', { enum: ['user', 'koro', 'system'] }).notNull(),
     action: text('action').notNull(),
     capability: text('capability'),
     targetType: text('target_type'),

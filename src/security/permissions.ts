@@ -5,9 +5,9 @@ import { type Db, first } from '../db/client.js';
 import { permissionLevels, permissions, type PermissionLevel } from './schema.js';
 
 /**
- * auto    : Kuro acts directly.
- * propose : Kuro may only suggest; the owner must accept.
- * confirm : Kuro asks for explicit confirmation before acting.
+ * auto    : Koro acts directly.
+ * propose : Koro may only suggest; the owner must accept.
+ * confirm : Koro asks for explicit confirmation before acting.
  * Unknown capabilities fall back to `confirm`.
  */
 export class PermissionService {

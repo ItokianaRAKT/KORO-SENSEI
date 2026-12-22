@@ -1,6 +1,6 @@
 # Intégrations
 
-Kuro fonctionne sans aucune intégration. Seules trois sont prévues : Google Agenda, Google Tasks et Notion (ADR 0004). `/integrations etat` affiche leur état.
+Koro fonctionne sans aucune intégration. Seules trois sont prévues : Google Agenda, Google Tasks et Notion (ADR 0004). `/integrations etat` affiche leur état.
 
 ## Socle commun (branche 22)
 - **Secrets** : jetons chiffrés au repos en AES-256-GCM (`src/security/secrets.ts`), avec la clé `ENCRYPTION_KEY` (32 octets en base64, `openssl rand -base64 32`). La clé reste hors base, dans l'environnement de l'hébergeur. Si tu la perds, il suffit de reconnecter Google.
@@ -28,7 +28,7 @@ Détails de sécurité :
 - **Scopes minimaux** : `calendar.events` et `tasks`.
 - **PKCE (S256)** et `state` à usage unique, valables 15 min.
 - Seul le jeton de rafraîchissement est stocké, chiffré. Les jetons d'accès restent en mémoire.
-- Une autorisation révoquée ou expirée (`invalid_grant`) marque le compte en erreur, et Kuro demande de reconnecter.
+- Une autorisation révoquée ou expirée (`invalid_grant`) marque le compte en erreur, et Koro demande de reconnecter.
 
 > ⚠️ **Mode « Testing »** de l'écran de consentement : Google fait expirer le jeton après 7 jours, et il faut alors reconnecter. Pour une connexion durable, passe l'application en « In production ». Pour un usage personnel avec ces scopes, Google affiche un avertissement « application non vérifiée » qu'il faut accepter. C'est **ta décision**.
 
@@ -40,23 +40,23 @@ Détails de sécurité :
 - Titres, lieux et descriptions sont transmis à l'IA balisés `<untrusted>`.
 
 ## Google Tasks (branche 24)
-- Les tâches internes restent la source de vérité. Elles sont reflétées dans une liste Google dédiée, « Kuro-sensei », créée au besoin. Tes autres listes ne sont jamais lues.
+- Les tâches internes restent la source de vérité. Elles sont reflétées dans une liste Google dédiée, « Koro-sensei », créée au besoin. Tes autres listes ne sont jamais lues.
 - **Synchronisation** toutes les 10 min, et à la demande avec `/integrations synchroniser`. La table `external_links` fait la correspondance entre identifiants ; rien d'autre n'est copié.
 - **Règles de réconciliation** :
   - Un changement d'un seul côté est recopié de l'autre côté.
   - Si les deux côtés ont changé depuis la dernière synchronisation, la modification la plus récente l'emporte.
-  - Tâche terminée ou rouverte dans Google : même chose dans Kuro. Supprimée dans Google : annulée dans Kuro.
-  - Annulée dans Kuro : supprimée dans Google.
+  - Tâche terminée ou rouverte dans Google : même chose dans Koro. Supprimée dans Google : annulée dans Koro.
+  - Annulée dans Koro : supprimée dans Google.
   - Tâche créée dans la liste Google : importée.
-  - Les tâches déjà terminées ou annulées dans Kuro ne sont pas exportées.
+  - Les tâches déjà terminées ou annulées dans Koro ne sont pas exportées.
 - Google Tasks ne garde que la date d'échéance. L'heure interne est conservée tant que la date ne change pas ; une date fixée dans Google donne une échéance à 23:59, heure locale.
-- Les sous-tâches sont exportées à plat. Si Google termine une tâche dont des sous-tâches sont encore ouvertes, Kuro refuse et le signale dans le compte rendu de synchronisation.
+- Les sous-tâches sont exportées à plat. Si Google termine une tâche dont des sous-tâches sont encore ouvertes, Koro refuse et le signale dans le compte rendu de synchronisation.
 - Après une déconnexion puis une reconnexion, les anciennes exportations sont rapprochées par titre au lieu d'être dupliquées.
-- La liste « Kuro-sensei » est la tienne : son contenu est traité comme tes propres tâches.
+- La liste « Koro-sensei » est la tienne : son contenu est traité comme tes propres tâches.
 
 ## Notion (branche 25, facultatif)
 1. Sur notion.so/profile/integrations, crée une intégration **interne** et copie son jeton dans `NOTION_TOKEN`.
-2. Dans Notion, ouvre chaque page ou base que Kuro peut voir, puis menu `…` → **Connexions** → ajoute l'intégration. Kuro ne voit rien d'autre.
+2. Dans Notion, ouvre chaque page ou base que Koro peut voir, puis menu `…` → **Connexions** → ajoute l'intégration. Koro ne voit rien d'autre.
 3. `/notion chercher|lire|noter`. Outils IA :
    - lecture, automatique : `notion_search`, `notion_read_page`, `notion_describe_source`, `notion_query` ;
    - écriture, avec confirmation par défaut : `notion_create_page`, `notion_update_page`.

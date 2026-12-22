@@ -101,7 +101,7 @@ export class GoogleAuth {
         code_verifier: box.open(pending.verifier),
       }),
     });
-    if (!t.refresh_token) throw new IntegrationError('Google', 'invalid', 'pas de jeton de rafraîchissement : retire l’accès de Kuro dans ton compte Google puis reconnecte');
+    if (!t.refresh_token) throw new IntegrationError('Google', 'invalid', 'pas de jeton de rafraîchissement : retire l’accès de Koro dans ton compte Google puis reconnecte');
     const scopes = (t.scope ?? '').split(' ').filter(Boolean);
     const missing = GOOGLE_SCOPES.filter((s) => !scopes.includes(s));
     const now = this.clock.now().toISOString();

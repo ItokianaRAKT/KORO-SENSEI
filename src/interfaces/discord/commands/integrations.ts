@@ -6,7 +6,7 @@ export const integrationsCommand: SlashCommand = {
     .setName('integrations')
     .setDescription('Google Agenda, Google Tasks et Notion')
     .addSubcommand((s) => s.setName('etat').setDescription('État des intégrations'))
-    .addSubcommand((s) => s.setName('connecter-google').setDescription('Autoriser Kuro sur Google Agenda et Google Tasks'))
+    .addSubcommand((s) => s.setName('connecter-google').setDescription('Autoriser Koro sur Google Agenda et Google Tasks'))
     .addSubcommand((s) =>
       s
         .setName('code')
@@ -14,7 +14,7 @@ export const integrationsCommand: SlashCommand = {
         .addStringOption((o) => o.setName('adresse').setDescription('Adresse de la page de redirection (contient code=)').setRequired(true)),
     )
     .addSubcommand((s) => s.setName('synchroniser').setDescription('Synchroniser maintenant les tâches avec Google Tasks'))
-    .addSubcommand((s) => s.setName('deconnecter-google').setDescription('Révoquer l’accès de Kuro à Google')),
+    .addSubcommand((s) => s.setName('deconnecter-google').setDescription('Révoquer l’accès de Koro à Google')),
   async run(o, s) {
     const sub = o.getSubcommand(false);
     if (sub === 'connecter-google') {
@@ -34,7 +34,7 @@ export const integrationsCommand: SlashCommand = {
       const r = await s.taskSync.sync();
       if (!r) return 'Google Tasks n’est pas connecté : `/integrations connecter-google`.';
       return [
-        `🔄 Google Tasks synchronisé (liste « Kuro-sensei ») : ${r.pulled.created} importée(s), ${r.pulled.updated + r.pulled.closed} mise(s) à jour depuis Google, ${r.pushed.created} envoyée(s), ${r.pushed.updated + r.pushed.removed} mise(s) à jour vers Google.`,
+        `🔄 Google Tasks synchronisé (liste « Koro-sensei ») : ${r.pulled.created} importée(s), ${r.pulled.updated + r.pulled.closed} mise(s) à jour depuis Google, ${r.pushed.created} envoyée(s), ${r.pushed.updated + r.pushed.removed} mise(s) à jour vers Google.`,
         ...r.skipped.map((x) => `⚠️ ${x}`),
       ].join('\n');
     }

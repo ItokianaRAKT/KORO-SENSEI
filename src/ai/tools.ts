@@ -84,7 +84,7 @@ export class ToolRegistry {
           message: `Action en attente de confirmation par le propriétaire : ${summary}`,
         }),
       };
-    return { content: await this.run(tool, parsed.data, 'kuro') };
+    return { content: await this.run(tool, parsed.data, 'koro') };
   }
 
   /** Runs an action the owner approved. */
@@ -102,7 +102,7 @@ export class ToolRegistry {
     return typeof failed === 'string' ? `Échec : ${c.summary}\n${failed}` : `Fait : ${c.summary}\n${out}`;
   }
 
-  private async run(tool: Tool, args: unknown, actor: 'kuro' | 'user'): Promise<string> {
+  private async run(tool: Tool, args: unknown, actor: 'koro' | 'user'): Promise<string> {
     const base = { actor, action: tool.name, capability: tool.capability, payload: args };
     try {
       const result = await tool.run(args);

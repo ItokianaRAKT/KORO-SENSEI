@@ -1,4 +1,4 @@
-# Kuro-sensei — Conception initiale
+# Koro-sensei — Conception initiale
 
 Statut : **en vigueur** ; branches 1 à 30 livrées le 21/12/2026 (rapports dans `docs/validation/`), architecture révisée le 21/12/2026 par la correction d'architecture (voir `docs/architecture/audit-2026-12-21.md` et `docs/adr/`). Les ADR priment sur ce document en cas de divergence.
 
@@ -67,7 +67,7 @@ Règles :
 ## 3. Arborescence cible
 
 ```
-kuro-sensei/
+koro-sensei/
 ├─ src/
 │  ├─ app/            main.ts, container.ts (composition), shutdown
 │  ├─ core/           config/, logger.ts, errors.ts, clock.ts, ids.ts
@@ -100,7 +100,7 @@ Colonnes communes : `id` (text, ULID), `created_at`, `updated_at` (ISO UTC). Sta
 **Socle**
 - `settings` (key, value JSON) — horaires routines, fuseau, pauses.
 - `permissions` (capability, level: auto|propose|confirm).
-- `audit_log` (at, actor: user|kuro|system, action, capability, target_type, target_id, payload, result).
+- `audit_log` (at, actor: user|koro|system, action, capability, target_type, target_id, payload, result).
 - `pending_confirmations` (id, action, payload, status, expires_at).
 
 **Conversation / IA**

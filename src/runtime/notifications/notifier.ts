@@ -1,4 +1,4 @@
-/** Outbound port: how Kuro reaches the owner. Discord is one implementation. */
+/** Outbound port: how Koro reaches the owner. Discord is one implementation. */
 export interface OutgoingMessage {
   content: string;
   /** Pending confirmations to render as approve/reject controls. */

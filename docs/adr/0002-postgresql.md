@@ -3,7 +3,7 @@
 Statut : accepté (21/12/2026). Remplace le choix SQLite de `DESIGN.md` v1.
 
 ## Contexte
-La base est la source de vérité de toutes les données internes de Kuro. L'hébergement n'est pas choisi et doit pouvoir être gratuit. Or la plupart des offres gratuites de calcul n'ont pas de disque persistant : un fichier SQLite y disparaîtrait au redéploiement.
+La base est la source de vérité de toutes les données internes de Koro. L'hébergement n'est pas choisi et doit pouvoir être gratuit. Or la plupart des offres gratuites de calcul n'ont pas de disque persistant : un fichier SQLite y disparaîtrait au redéploiement.
 
 ## Options
 | Option | Pour | Contre |
