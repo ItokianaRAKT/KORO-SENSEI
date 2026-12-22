@@ -20,7 +20,7 @@ const line = (m: Memory) => `\`${shortId(m.id)}\` ${'★'.repeat(m.importance)} 
 export const memoryCommand: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName('memoire')
-    .setDescription('Ce que Kuro-sensei sait de toi')
+    .setDescription('Ce que Koro-sensei sait de toi')
     .addSubcommand((s) =>
       s
         .setName('liste')

@@ -1,6 +1,6 @@
 # Base de données
 
-- **Production** : PostgreSQL ≥ 13, `DATABASE_URL=postgres://user:pass@host:5432/kuro?sslmode=require`.
+- **Production** : PostgreSQL ≥ 13, `DATABASE_URL=postgres://user:pass@host:5432/koro?sslmode=require`.
 - **Développement local** : `DATABASE_URL=pglite:./data/pglite` (embarqué, sans serveur) ou `pglite:memory`. Un avertissement au démarrage rappelle que c'est réservé au développement.
 - **Migrations** : appliquées automatiquement au démarrage, ou par `pnpm db:migrate`. Elles se trouvent dans `drizzle/` et sont générées par `pnpm db:generate` à partir de `src/db/schema.ts`. `0001_knowledge_search.sql` est écrite à la main (colonne `tsvector` générée).
 - **Sauvegarde** : `pnpm backup` (`pg_dump`, format personnalisé, 14 fichiers conservés dans `BACKUP_DIR`). **Restauration** : `pnpm restore <fichier>` (`pg_restore` en une seule transaction ; arrêter le bot avant). Les outils client PostgreSQL sont requis.

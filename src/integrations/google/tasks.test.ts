@@ -17,10 +17,10 @@ async function setup() {
 describe('GoogleTasks adapter', () => {
   it('finds or creates the dedicated list', async () => {
     const { k, gt } = await setup();
-    k.fakeFetch.push({ json: { items: [{ id: 'l1', title: 'Mes tâches' }] } }, { json: { id: 'l2' } }, { json: { items: [{ id: 'l2', title: 'Kuro-sensei' }] } });
-    expect(await gt.ensureList('Kuro-sensei')).toBe('l2');
-    expect(JSON.parse(k.fakeFetch.requests[1]!.body!)).toEqual({ title: 'Kuro-sensei' });
-    expect(await gt.ensureList('Kuro-sensei')).toBe('l2');
+    k.fakeFetch.push({ json: { items: [{ id: 'l1', title: 'Mes tâches' }] } }, { json: { id: 'l2' } }, { json: { items: [{ id: 'l2', title: 'Koro-sensei' }] } });
+    expect(await gt.ensureList('Koro-sensei')).toBe('l2');
+    expect(JSON.parse(k.fakeFetch.requests[1]!.body!)).toEqual({ title: 'Koro-sensei' });
+    expect(await gt.ensureList('Koro-sensei')).toBe('l2');
     expect(k.fakeFetch.requests).toHaveLength(3);
   });
 

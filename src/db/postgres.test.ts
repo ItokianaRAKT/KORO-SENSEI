@@ -48,7 +48,7 @@ describe.runIf(url)('PostgreSQL server (TEST_DATABASE_URL)', () => {
   it('backs up with pg_dump and restores with pg_restore', async () => {
     const k = await createTestKit('2026-12-21T05:00:00Z', {}, database.db);
     await k.settings.set('probe', 'before');
-    const dir = mkdtempSync(join(tmpdir(), 'kuro-backup-'));
+    const dir = mkdtempSync(join(tmpdir(), 'koro-backup-'));
     const file = await backupDatabase(url as string, dir, new Date('2026-12-21T00:00:00Z'));
     await k.settings.set('probe', 'after');
     await database.close();

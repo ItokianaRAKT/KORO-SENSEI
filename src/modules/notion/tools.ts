@@ -11,7 +11,7 @@ export function notionTools(notion: NotionService) {
   return [
     defineTool({
       name: 'notion_search',
-      description: 'Cherche dans les pages et sources de données Notion partagées avec Kuro.',
+      description: 'Cherche dans les pages et sources de données Notion partagées avec Koro.',
       capability: 'notion.read',
       defaultLevel: 'auto',
       schema: z.object({ query: z.string(), kind: z.enum(['page', 'data_source']).optional(), limit: z.number().int().min(1).max(50).optional() }),

@@ -22,7 +22,7 @@ Date : 2026-12-21 15:57 EAT · base : `develop` (175328b)
 Branche 24 : Google Tasks (ADR 0004).
 
 - `TaskListPort` et adaptateur `GoogleTasks` :
-  - liste dédiée « Kuro-sensei » (trouvée ou créée) ;
+  - liste dédiée « Koro-sensei » (trouvée ou créée) ;
   - lecture des changements avec `updatedMin`, y compris les tâches terminées, masquées ou supprimées ;
   - création, modification, terminaison, réouverture et suppression ; pagination.
 - `TaskSyncService` :

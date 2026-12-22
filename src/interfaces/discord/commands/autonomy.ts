@@ -2,15 +2,15 @@ import { SlashCommandBuilder } from 'discord.js';
 import type { SlashCommand } from './types.js';
 
 const levelChoices = [
-  { name: 'auto — Kuro agit seul', value: 'auto' },
-  { name: 'confirm — Kuro demande confirmation', value: 'confirm' },
-  { name: 'propose — Kuro suggère seulement', value: 'propose' },
+  { name: 'auto — Koro agit seul', value: 'auto' },
+  { name: 'confirm — Koro demande confirmation', value: 'confirm' },
+  { name: 'propose — Koro suggère seulement', value: 'propose' },
 ];
 
 export const autonomyCommand: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName('autonomie')
-    .setDescription('Ce que Kuro peut faire seul, et ses initiatives')
+    .setDescription('Ce que Koro peut faire seul, et ses initiatives')
     .addSubcommand((s) => s.setName('voir').setDescription('Niveaux par capacité et état des initiatives'))
     .addSubcommand((s) =>
       s

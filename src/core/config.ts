@@ -39,7 +39,7 @@ const configSchema = z.object({
   GOOGLE_CLIENT_SECRET: optional,
   /** Must match a redirect URI of the OAuth client. Default: loopback, the owner pastes the resulting address. */
   GOOGLE_REDIRECT_URI: z.string().url().default('http://127.0.0.1:53682/'),
-  /** Notion internal integration token (optional): Kuro only sees pages shared with that integration. */
+  /** Notion internal integration token (optional): Koro only sees pages shared with that integration. */
   NOTION_TOKEN: optional,
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });

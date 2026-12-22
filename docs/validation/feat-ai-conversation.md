@@ -26,7 +26,7 @@ Date : 2026-12-21 10:32 EAT · base : `develop` (6da2753)
 
 ## Décisions
 
-- **`personality.txt` n'est pas rédigé.** S'il est absent ou vide, Kuro reste fonctionnel avec des instructions neutres. Un avertissement explicite est journalisé une fois (`MISSING_PERSONALITY_WARNING`), puis de nouveau si le fichier disparaît. Le fichier est relu à chaque message : une modification s'applique sans redémarrage.
+- **`personality.txt` n'est pas rédigé.** S'il est absent ou vide, Koro reste fonctionnel avec des instructions neutres. Un avertissement explicite est journalisé une fois (`MISSING_PERSONALITY_WARNING`), puis de nouveau si le fichier disparaît. Le fichier est relu à chaque message : une modification s'applique sans redémarrage.
 - Les instructions de base sont strictement fonctionnelles : langue, date et fuseau, usage des outils, format de date, règles de confirmation, contenu `<untrusted>`. Le ton est laissé à la personnalité.
 - Chaque outil déclare sa capacité et son niveau par défaut. Toute exécution demandée par le modèle passe par `ActionGate`. Une erreur d'outil ou des arguments invalides sont renvoyés au modèle sous forme de données, sans faire planter le tour.
 - L'historique est coupé pour commencer sur un message utilisateur : un échange d'outil n'est jamais coupé en deux.

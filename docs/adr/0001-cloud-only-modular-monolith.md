@@ -3,7 +3,7 @@
 Statut : accepté (21/12/2026)
 
 ## Contexte
-Kuro-sensei doit fonctionner ordinateur de l'utilisateur éteint. Discord est l'interface, Gemini le fournisseur d'IA. Les seules intégrations externes sont Google Calendar, Google Tasks et Notion.
+Koro-sensei doit fonctionner ordinateur de l'utilisateur éteint. Discord est l'interface, Gemini le fournisseur d'IA. Les seules intégrations externes sont Google Calendar, Google Tasks et Notion.
 
 ## Décision
 - **Un seul déployable** : un processus Node persistant, organisé en monolithe modulaire. Pas de microservices.

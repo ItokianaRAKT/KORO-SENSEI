@@ -10,7 +10,7 @@ import type { Task, TaskService } from '../tasks/service.js';
 import type { RemoteTask, RemoteTaskInput, TaskListPort } from './port.js';
 import { externalLinks } from './schema.js';
 
-export const LIST_TITLE = 'Kuro-sensei';
+export const LIST_TITLE = 'Koro-sensei';
 const PROVIDER = 'google_tasks';
 type Link = typeof externalLinks.$inferSelect;
 
