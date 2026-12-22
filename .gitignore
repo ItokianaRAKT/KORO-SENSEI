@@ -7,4 +7,3 @@ backups/
 *.db-wal
 *.db-shm
 .env
-personality.txt

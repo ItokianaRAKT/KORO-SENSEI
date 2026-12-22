@@ -36,7 +36,7 @@ Prérequis : Node.js 24 et pnpm 9. Aucune base de données à installer : en loc
    - invite le bot sur un serveur où tu es.
 2. Récupère ton identifiant Discord (`DISCORD_OWNER_ID`) : active le mode développeur, puis clic droit sur ton nom → « Copier l'identifiant ». Koro ne répond qu'à ce compte.
 3. Crée une clé Gemini sur Google AI Studio (`GEMINI_API_KEY`).
-4. Écris ton `personality.txt` à la racine. Ce fichier est à toi : il est hors Git et Koro ne le modifie jamais. Sans lui, Koro fonctionne avec un ton neutre. Tes informations personnelles (prénom, études, contraintes…) vont à part, dans `OWNER_PROFILE` du `.env` : Koro lit les deux. Ce texte est envoyé au fournisseur d'IA, n'y mets aucun secret.
+4. Adapte `personality.txt` si tu veux changer le caractère de Koro. Ce fichier est suivi par Git : n'y mets aucune information personnelle. Koro ne le modifie jamais. Sans lui, Koro fonctionne avec un ton neutre. Tes informations personnelles (prénom, études, contraintes…) vont à part, dans `OWNER_PROFILE` du `.env` : Koro lit les deux. Ce texte est envoyé au fournisseur d'IA, n'y mets aucun secret.
 5. Puis :
    ```bash
    cp .env.example .env      # renseigne au moins les 4 valeurs ci-dessus
