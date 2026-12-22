@@ -136,6 +136,20 @@ describe('Orchestrator', () => {
   });
 });
 
+describe('OWNER_PROFILE', () => {
+  it('reaches the conversation and the routines together with the personality', async () => {
+    const k = await createTestKit(undefined, { OWNER_PROFILE: 'Prénom : Test\nÉtudiant', PERSONALITY_TEXT: 'Sévère mais juste.' });
+    k.ai.push('Bonjour', 'Conseil');
+    await k.orchestrator.handle('dm', 'salut');
+    await k.routines.compose('briefing', '2026-12-21');
+    expect(k.ai.requests).toHaveLength(2);
+    for (const r of k.ai.requests) {
+      expect(r.system).toContain('Prénom : Test\nÉtudiant');
+      expect(r.system).toContain('Sévère mais juste.');
+    }
+  });
+});
+
 describe('PersonalitySource', () => {
   it('warns once when missing and loads the file when present', async () => {
     const warnings: string[] = [];

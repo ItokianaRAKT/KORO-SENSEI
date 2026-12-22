@@ -28,6 +28,8 @@ const configSchema = z.object({
   PERSONALITY_PATH: z.string().default('./personality.txt'),
   /** Alternative to the file for hosts without persistent files: the owner's personality text itself. */
   PERSONALITY_TEXT: optional,
+  /** Facts about the owner (name, studies, constraints…), sent to the AI alongside the personality. */
+  OWNER_PROFILE: optional,
   /** When set, serves GET /healthz on this port (hosts that require an HTTP listener). */
   PORT: optional.pipe(z.coerce.number<string>().int().min(1).max(65535).optional()),
   /** Secrets at rest (integration tokens): 32 bytes, base64 (openssl rand -base64 32). */
