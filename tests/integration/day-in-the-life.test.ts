@@ -18,7 +18,7 @@ const enableRoutines = async (k: TestKit) => {
  * A whole day through the real composition root: DM with the AI (tools, confirmation button), routines,
  * hourly monitoring, reminders, Google Calendar (fake port) and a process restart on the same database at noon.
  */
-describe('a day with Kuro-sensei', () => {
+describe('a day with Koro-sensei', () => {
   it('runs end to end across a restart without losing or duplicating anything', async () => {
     const morning = await createTestKit('2026-12-21T03:30:00Z'); // Mon 06:30 local
     await enableRoutines(morning);

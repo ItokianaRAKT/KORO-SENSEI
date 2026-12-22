@@ -12,7 +12,7 @@ describe('TaskSyncService', () => {
     const t = await k.tasks.create({ title: 'Payer le loyer', notes: 'avant le 5', dueAt: k.tz.parse('2026-12-24T10:00') });
     await k.tasks.setStatus((await k.tasks.create({ title: 'Déjà fait' })).id, 'done');
     expect((await k.taskSync.sync())?.pushed).toEqual({ created: 1, updated: 0, removed: 0 });
-    expect([...k.fakeTaskList.lists.values()]).toEqual(['Kuro-sensei']);
+    expect([...k.fakeTaskList.lists.values()]).toEqual(['Koro-sensei']);
     expect(remote(k).map((r) => [r.title, r.notes, r.due, r.completed])).toEqual([['Payer le loyer', 'avant le 5', '2026-12-24', false]]);
     later(k);
     expect(await k.taskSync.sync()).toEqual({ pulled: { created: 0, updated: 0, closed: 0 }, pushed: { created: 0, updated: 0, removed: 0 }, skipped: [] });

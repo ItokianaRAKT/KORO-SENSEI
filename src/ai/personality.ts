@@ -2,11 +2,11 @@ import { readFileSync } from 'node:fs';
 import type { Logger } from '../core/logger.js';
 
 export const MISSING_PERSONALITY_WARNING =
-  'personality.txt est absent : Kuro-sensei fonctionne avec un comportement neutre. ' +
+  'personality.txt est absent : Koro-sensei fonctionne avec un comportement neutre. ' +
   'Fournis ce fichier ou la variable PERSONALITY_TEXT (voir docs/setup.md) pour obtenir la personnalité attendue.';
 
 /**
- * The owner-written personality, read-only for Kuro. Source: PERSONALITY_TEXT when set (hosts without
+ * The owner-written personality, read-only for Koro. Source: PERSONALITY_TEXT when set (hosts without
  * persistent files), otherwise the file, re-read on each use so edits apply without restart.
  */
 export class PersonalitySource {

@@ -27,7 +27,7 @@ Branche 25 : Notion, facultatif (ADR 0004).
   - schéma et interrogation de source de données (filtres d'égalité typés) ;
   - création de sous-page ou d'entrée, avec conversion typée des propriétés ;
   - modification de propriétés et ajout de texte.
-- `NotionService` : Kuro fonctionne sans Notion ; accepte les identifiants et les liens Notion.
+- `NotionService` : Koro fonctionne sans Notion ; accepte les identifiants et les liens Notion.
 - Outils IA : 4 lectures automatiques dont le résultat est balisé `<untrusted>`, 2 écritures soumises à confirmation.
 - `/notion chercher|lire|noter` ; `/integrations etat` indique si Notion est configuré.
 - Seules les ressources explicitement partagées avec l'intégration sont accessibles (garanti par Notion). Une ressource non partagée donne une erreur normalisée.

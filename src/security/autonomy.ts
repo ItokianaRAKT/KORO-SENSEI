@@ -6,7 +6,7 @@ const KEY = 'autonomy.initiatives_paused_until';
 const FOREVER = 'indefinite';
 
 /**
- * Kuro's own initiatives (hourly monitoring, daily routines, periodic reviews) can be suspended by the owner,
+ * Koro's own initiatives (hourly monitoring, daily routines, periodic reviews) can be suspended by the owner,
  * for a while or until resumed. Reminders and requested watches are not initiatives and keep running.
  */
 export class AutonomyService {
@@ -16,12 +16,12 @@ export class AutonomyService {
     private readonly audit: AuditService,
   ) {}
 
-  async pauseInitiatives(until?: Date, actor: 'user' | 'kuro' = 'user'): Promise<void> {
+  async pauseInitiatives(until?: Date, actor: 'user' | 'koro' = 'user'): Promise<void> {
     await this.settings.set(KEY, until ? until.toISOString() : FOREVER);
     await this.audit.record({ actor, action: 'initiatives_pause', payload: { until: until?.toISOString() ?? FOREVER }, result: 'ok' });
   }
 
-  async resumeInitiatives(actor: 'user' | 'kuro' = 'user'): Promise<void> {
+  async resumeInitiatives(actor: 'user' | 'koro' = 'user'): Promise<void> {
     await this.settings.set(KEY, '');
     await this.audit.record({ actor, action: 'initiatives_resume', result: 'ok' });
   }

@@ -4,7 +4,7 @@ import type { SlashCommand } from './types.js';
 export const notionCommand: SlashCommand = {
   data: new SlashCommandBuilder()
     .setName('notion')
-    .setDescription('Notion (pages partagées avec Kuro)')
+    .setDescription('Notion (pages partagées avec Koro)')
     .addSubcommand((s) =>
       s
         .setName('chercher')
@@ -38,6 +38,6 @@ export const notionCommand: SlashCommand = {
       return `📝 Page créée : ${r.title}${r.url ? ` — <${r.url}>` : ''}`;
     }
     const found = await s.notion.search(o.getString('requete') ?? '');
-    return found.length ? found.map((r) => `${r.kind === 'page' ? '📄' : '🗃️'} ${r.title} \`${r.id}\``).join('\n') : 'Rien trouvé (la page est-elle partagée avec l’intégration Kuro ?).';
+    return found.length ? found.map((r) => `${r.kind === 'page' ? '📄' : '🗃️'} ${r.title} \`${r.id}\``).join('\n') : 'Rien trouvé (la page est-elle partagée avec l’intégration Koro ?).';
   },
 };

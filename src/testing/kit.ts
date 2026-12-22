@@ -27,7 +27,7 @@ export async function createTestKit(start = '2026-12-21T05:00:00Z', env: Record<
     DISCORD_OWNER_ID: OWNER_ID,
     TIMEZONE: 'Indian/Antananarivo',
     AI_DAILY_TOKEN_BUDGET: '0',
-    PERSONALITY_PATH: join(mkdtempSync(join(tmpdir(), 'kuro-')), 'personality.txt'),
+    PERSONALITY_PATH: join(mkdtempSync(join(tmpdir(), 'koro-')), 'personality.txt'),
     ...env,
   });
   const clock = new FakeClock(start);

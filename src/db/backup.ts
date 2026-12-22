@@ -15,10 +15,10 @@ function assertPostgres(url: string): void {
 export async function backupDatabase(url: string, dir: string, now: Date, keep = 14): Promise<string> {
   assertPostgres(url);
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `kuro-${now.toISOString().replace(/[:.]/g, '-')}.dump`);
+  const file = join(dir, `koro-${now.toISOString().replace(/[:.]/g, '-')}.dump`);
   await run('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', `--file=${file}`, `--dbname=${url}`]);
   const old = readdirSync(dir)
-    .filter((f) => /^kuro-.*\.dump$/.test(f))
+    .filter((f) => /^koro-.*\.dump$/.test(f))
     .sort()
     .slice(0, -keep);
   for (const f of old) rmSync(join(dir, f));

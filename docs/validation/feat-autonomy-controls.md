@@ -21,7 +21,7 @@ Date : 2026-12-21 16:27 EAT · base : `develop` (3022e80)
 
 Branche 28 : réglages d'autonomie.
 
-- `AutonomyService` : suspendre les initiatives de Kuro (surveillance horaire, routines, bilans périodiques) pour une durée ou jusqu'à reprise. Les rappels et les veilles demandées continuent : ce ne sont pas des initiatives. Chaque suspension et reprise est auditée.
+- `AutonomyService` : suspendre les initiatives de Koro (surveillance horaire, routines, bilans périodiques) pour une durée ou jusqu'à reprise. Les rappels et les veilles demandées continuent : ce ne sont pas des initiatives. Chaque suspension et reprise est auditée.
 - Les niveaux d'autonomie se règlent par capacité (`auto`, `confirm`, `propose`) et prennent effet immédiatement. Le retour au niveau par défaut est possible (`PermissionService.reset`).
 - Sécurité :
   - l'IA peut réduire son autonomie (`initiatives_pause`, automatique) ;
