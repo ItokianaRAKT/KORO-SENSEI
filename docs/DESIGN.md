@@ -6,7 +6,7 @@ Statut : **en vigueur** ; branches 1 à 30 livrées le 21/12/2026 (rapports dans
 
 ## 1. État actuel
 
-- Dépôt neuf : `/home/itokianarakt/Projets/kuro-sensei`, `git init` sur `main`, aucun commit.
+- Dépôt neuf : `git init` sur `main`, aucun commit.
 - Environnement : Node 24.18 (LTS), npm 11, pnpm 9.15, git 2.56, sqlite3 3.51.
 - Aucun travail existant à préserver.
 - Attention : `Africa/Antananarivo` n'existe pas dans la base IANA (repli silencieux en UTC). Le fuseau correct est `Indian/Antananarivo`, et une zone invalide est refusée au démarrage.
